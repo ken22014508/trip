@@ -822,7 +822,7 @@ function dropFx(btn){var br=btn.getBoundingClientRect(),p=lastPt&&Date.now()-las
    只改按鈕的 transform；sky.js 每一幀用 getBoundingClientRect 讀位置大小，WebGL 的玻璃自己跟著變形，位置不變以後合成就回到原本的省電頻率。
    從按住時的 1.04 出發（body.glgl 的 :active），寬、高差 35ms 一點相位，看起來像液體在晃；0.7 秒結束、不留 transform。減少動態效果時不做（呼叫端擋）。
    260ms 後換頁：舊頁複本（mkOld）裡的按鈕接著同一段彈簧播下去，不會在水波圈外突然縮回 1。 */
-var SPRSEL='[data-done],[data-arrive]',SPR=(function(){var w=2*Math.PI/.45,z=.55,wd=w*Math.sqrt(1-z*z),x0=.04,v0=1.6,D=.7,N=42,L=.035,kf=[],
+var SPRSEL='[data-done],[data-arrive]',SPR=(function(){var w=2*Math.PI/.45,z=.55,wd=w*Math.sqrt(1-z*z),x0=.04,v0=3,D=.7,N=42,L=.035,kf=[],
     x=function(t){if(t<=0)return x0;return Math.exp(-z*w*t)*(x0*Math.cos(wd*t)+(v0+z*w*x0)/wd*Math.sin(wd*t))};
   for(var k=0;k<=N;k++){var t=k/N*D,sx=k===N?1:1+x(t),sy=k===N?1:1+x(t-L);kf.push({transform:'scale('+sx.toFixed(4)+','+sy.toFixed(4)+')'})}
   return {kf:kf,ms:D*1000}})();
