@@ -818,8 +818,19 @@ var planAnim=true,lastTab='',arrFx=null,waveEnd=null,lastJK=null;
 var lastPt=null;document.addEventListener('pointerdown',function(e){lastPt={x:e.clientX,y:e.clientY,t:Date.now()}},true);
 function dropFx(btn){var br=btn.getBoundingClientRect(),p=lastPt&&Date.now()-lastPt.t<1500?lastPt:{x:br.left+br.width/2,y:br.top+br.height/2};
   if(calm)return;arrFx={x:p.x,y:p.y,t0:performance.now(),v:Math.max(300,innerHeight*.62)}}
+/* 「走了／到了」按下去放開：玻璃像液體先撐開、再彈性晃回原位（12/13 Ken，參考 SwiftUI 彈簧 response .45、dampingFraction .55）。
+   只改按鈕的 transform；sky.js 每一幀用 getBoundingClientRect 讀位置大小，WebGL 的玻璃自己跟著變形，位置不變以後合成就回到原本的省電頻率。
+   從按住時的 1.04 出發（body.glgl 的 :active），寬、高差 35ms 一點相位，看起來像液體在晃；0.7 秒結束、不留 transform。減少動態效果時不做（呼叫端擋）。
+   260ms 後換頁：舊頁複本（mkOld）裡的按鈕接著同一段彈簧播下去，不會在水波圈外突然縮回 1。 */
+var SPRSEL='[data-done],[data-arrive]',SPR=(function(){var w=2*Math.PI/.45,z=.55,wd=w*Math.sqrt(1-z*z),x0=.04,v0=1.6,D=.7,N=42,L=.035,kf=[],
+    x=function(t){if(t<=0)return x0;return Math.exp(-z*w*t)*(x0*Math.cos(wd*t)+(v0+z*w*x0)/wd*Math.sin(wd*t))};
+  for(var k=0;k<=N;k++){var t=k/N*D,sx=k===N?1:1+x(t),sy=k===N?1:1+x(t-L);kf.push({transform:'scale('+sx.toFixed(4)+','+sy.toFixed(4)+')'})}
+  return {kf:kf,ms:D*1000}})();
+function sprGo(el,at){if(!el.animate)return;try{var a=el.animate(SPR.kf,{duration:SPR.ms,easing:'linear'});if(at)a.currentTime=at;el.classList.add('spr');el._spr=a;
+  a.onfinish=a.oncancel=function(){if(el._spr===a){el._spr=null;el.classList.remove('spr')}}}catch(e){}}
 function mkOld(){var o=app.cloneNode(true);o.classList.add('xold');o.setAttribute('aria-hidden','true');
   o.querySelectorAll('[id]').forEach(function(e){e.removeAttribute('id')});o.querySelectorAll('.burst').forEach(function(e){e.classList.remove('burst')});
+  var sp0=app.querySelectorAll('.spr'),sp1=o.querySelectorAll('.spr');[].forEach.call(sp1,function(c,n){var s=sp0[n];c.classList.remove('spr');if(s&&s._spr&&s._spr.currentTime<SPR.ms)sprGo(c,s._spr.currentTime)});
   app.parentNode.insertBefore(o,app.nextSibling);o.scrollTop=app.scrollTop;document.body.classList.add('xfade');return o}
 /* 換頁（11/28 改）：只有一圈水波，R＝那一圈的半徑；圈外是舊頁、圈內已經是新頁。
    玻璃在 R 直接換成新頁的（一直都有玻璃，被那一圈的折射蓋住）；字在 R±WAVE_E 交叉淡入淡出。
@@ -1055,6 +1066,7 @@ window.__trip={vm:function(){return vmOf(cur)},S:function(){return S}};
 /* 液態玻璃按鈕：放開時像果凍回彈一下；Android 按下時輕震 */
 (function(){var LQS='.pb,.tile,.gb,.gb2,.chip,.ib,.pvw,.wxb,.bind,.mini,.askbar,.opt';
   document.addEventListener('pointerup',function(e){if(calm||!document.body.classList.contains('glgl'))return;var t=e.target.closest&&e.target.closest(LQS);if(!t)return;
+    if(t.matches(SPRSEL)){sprGo(t);return}
     t.classList.remove('jel');void t.offsetWidth;t.classList.add('jel');setTimeout(function(){t.classList.remove('jel')},520)},true);
   document.addEventListener('pointerdown',function(e){var t=e.target.closest&&e.target.closest(LQS);if(t)vib(6)},true);
   /* 打開 app 的第一秒：天空先出現，玻璃一片片浮上來（只有這一次） */
