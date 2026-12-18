@@ -61,12 +61,9 @@ body[data-tab=now] #tabs button{color:var(--night-sub)}body[data-tab=now] #tabs 
 .stage .wxb.wet{background:var(--tight)!important}
 .dial{position:relative;width:min(64vw,264px);aspect-ratio:1;margin:auto 0 0}
 .dial svg{width:100%;height:100%;overflow:visible}
-.dial .tk{stroke:rgba(255,255,255,.16);stroke-width:1.6;stroke-linecap:round}
-.dial .tk.on{stroke:var(--c);opacity:.9}
-.dial .trk{fill:none;stroke:rgba(255,255,255,.08);stroke-width:10}
-.dial .arc{fill:none;stroke:url(#ag);stroke-width:10;stroke-linecap:round;filter:drop-shadow(0 0 10px var(--c))}
-.dial .hdot{transform-origin:130px 130px;transform-box:view-box}
-.dial .hdot circle{fill:#fff;filter:drop-shadow(0 0 8px var(--c)) drop-shadow(0 0 2px #fff)}
+/* 12/19 Ken 選 B「只留環」：一圈淡淡的底環＋剩下時間的粗弧（實心、不發光）；沒有刻度、圓鈕、玻璃圓盤 */
+.dial .trk{fill:none;stroke:rgba(255,255,255,.2);stroke-width:16}
+.dial .arc{fill:none;stroke:var(--c);stroke-width:16;stroke-linecap:round}
 .dial .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .dial .lab{font-size:15px;color:rgba(255,255,255,.7)}
 .dial .big{font-size:44px;font-weight:700;line-height:1.05}
@@ -225,8 +222,6 @@ ol{margin:6px 0;padding-left:22px}
 
 @media (prefers-reduced-motion:no-preference){
   .dial .arc{transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)}
-  .dial .hdot{transition:transform .9s cubic-bezier(.2,.8,.2,1)}
-  .dial .tk{transition:stroke .5s}
   .roll .dg i{transition:transform .8s cubic-bezier(.2,.9,.2,1)}
   .stage.tight .arc{animation:breathe 2.4s ease-in-out infinite}
   .stage.late .alert .lab{animation:breathe 1.2s ease-in-out infinite}
@@ -274,7 +269,7 @@ ol{margin:6px 0;padding-left:22px}
   .strain:not(.grab){animation:nudge 3.2s ease-in-out infinite}
   @keyframes nudge{0%,80%,100%{translate:0 0}86%{translate:4px 0}92%{translate:-2px 0}}
   body.dragging .strain{transition:none}
-  body.dragging .roll .dg i,body.dragging .dial .arc,body.dragging .dial .hdot{transition-duration:.12s}
+  body.dragging .roll .dg i,body.dragging .dial .arc{transition-duration:.12s}
 }
 
 /* 引擎版新增 */
@@ -384,8 +379,6 @@ body.th-glass .sst{fill:rgba(8,16,32,.7)}
 /* 狀態不改天空，改玻璃邊緣的光 */
 body.th-glass .stage.tight :is(.strip,.askbar,.bind){border-color:rgba(255,194,51,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 0 22px -4px rgba(255,194,51,.55)}
 body.th-glass .stage.late :is(.strip,.askbar,.bind){border-color:rgba(255,116,102,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 0 22px -4px rgba(255,116,102,.6)}
-body.th-glass .dial .trk{stroke:rgba(255,255,255,.18)}
-body.th-glass .dial .tk{stroke:rgba(255,255,255,.28)}
 /* 分頁列和底部面板也是玻璃 */
 body.th-glass #tabs{background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04)),rgba(10,18,34,.35)!important;-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);border-top:1px solid rgba(255,255,255,.2)}
 body.th-glass #tabs button{color:rgba(255,255,255,.62)}body.th-glass #tabs button.on{color:#fff}
@@ -439,12 +432,10 @@ body.glgl .stage{-webkit-user-select:none;user-select:none;-webkit-touch-callout
 .srail2{stroke:transparent}
 /* ===== 階段二之二 B：平面的元件也做成玻璃世界的一部分 ===== */
 /* 圓環：玻璃透鏡由著色器畫，這裡只留嵌在邊緣的光弧和刻度 */
-body.glgl .dial .trk{stroke:none}
-body.glgl .dial::before{display:none}
-body.glgl .dial .tk{stroke:rgba(255,255,255,.34)}
+/* 圓盤後面沒有玻璃了：晚上（白字）天空偏亮時，字後面照 --lum 加一點暗襯（th-glass 的 ::before）；白天黑字不用 */
+body.glgl.day .dial::before{display:none}
 body.glgl .dial .big{text-shadow:none;filter:drop-shadow(0 1px 5px rgba(0,12,32,.35))}
 body.glgl .dial .in,body.glgl .dial .roll,body.glgl .dial .dg{text-shadow:none}
-body.glgl .dial .arc{stroke-width:7}
 /* 路線條：軌道是玻璃裡的凹槽，電車是一顆液態玻璃珠 */
 body.glgl .srail{stroke:rgba(4,12,26,.34)}
 body.glgl .srail2{stroke:rgba(255,255,255,.22);stroke-width:1.2}
@@ -470,12 +461,13 @@ body.glgl #tabs .ind::after{width:calc(100% - 6px);height:100%;border-radius:26p
 body.glgl.day #tabs{background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.3)),rgba(235,242,250,.35)!important}
 body.glgl.day #tabs button{color:rgba(20,35,59,.55)}body.glgl.day #tabs button.on{color:#14233B}
 body.glgl.day #tabs .ind::after{background:radial-gradient(90% 70% at 40% 20%,rgba(255,255,255,.9),rgba(255,255,255,.4) 70%)!important}
-/* 彈出面板：霧面玻璃；打開時後面的頁面退後。12/18 晚上 Ken：再透明一點 → 晚上底色 .55→.36、模糊 30→16px；白天的白 .75/.55→.52/.34（後面的東西隱約看得到，字還清楚） */
+/* 彈出面板：霧面玻璃；打開時後面的頁面退後。12/18 晚上 Ken：再透明一點 → 晚上底色 .55→.36、模糊 30→16px；白天的白 .75/.55→.52/.34（v76）。
+   Ken 手機看完「可以再透明一點點」→ 晚上 .36→.26、模糊 16→12px；白天 .52/.34→.42/.26、底 .3→.22（v77） */
 body.glgl #sheet .bd{background:rgba(4,10,22,.28)}
 body.glgl #sheet .sb{left:8px;right:8px;bottom:8px;border-radius:30px;padding-bottom:calc(env(safe-area-inset-bottom) + 18px);
-  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03)),rgba(16,26,46,.36)!important;-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);
+  background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02)),rgba(16,26,46,.26)!important;-webkit-backdrop-filter:blur(12px) saturate(170%);backdrop-filter:blur(12px) saturate(170%);
   box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 0 0 .5px rgba(255,255,255,.2),0 20px 50px -10px rgba(0,8,24,.6)}
-body.glgl.day #sheet .sb{background:linear-gradient(180deg,rgba(255,255,255,.52),rgba(255,255,255,.34)),rgba(236,242,250,.3)!important;color:#14233B;text-shadow:none}
+body.glgl.day #sheet .sb{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.26)),rgba(236,242,250,.22)!important;color:#14233B;text-shadow:none}
 body.glgl.day #sheet .sb :is(.ty,.sub,p){color:rgba(20,35,59,.65)}
 body.glgl.day #sheet .grab{background:rgba(20,35,59,.25)}
 body.glgl #app{transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s,filter .3s;transform-origin:50% 30%}
@@ -500,7 +492,7 @@ body.glgl.day :is(.panel,.menu,.tile,.tonight,.lmp,.pv,.wxb,.strip) :is(.sub,spa
 body.glgl.day .stage .pv,body.glgl.day .stage .pv b,body.glgl.day .wxb i{color:var(--dk)!important}
 body.glgl.day .dial .lab{color:var(--dsub)}
 body.glgl.day .dial .big{filter:none}
-body.glgl.day .dial .tk{stroke:rgba(20,35,59,.25)}
+body.glgl.day .dial .trk{stroke:rgba(20,35,59,.1)}
 body.glgl.day .stage{--cd:#0F8A5C}body.glgl.day .stage.tight{--cd:#9A6400}body.glgl.day .stage.late{--cd:#C0352A}
 body.glgl.day .dial .rem,body.glgl.day .slim .stm{color:var(--cd);fill:var(--cd)}
 body.glgl.day .strip .sh{color:#8A5A00}body.glgl.day .strip .sh b{color:var(--dk)}body.glgl.day .strip .sh i{color:#8A5A00}

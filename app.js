@@ -380,12 +380,11 @@ function roll(str){return '<span class="sr">'+str+'</span><span class="roll num"
   var pv=noRoll?+ch:/\d/.test(lastBig.charAt(n))?+lastBig.charAt(n):(+ch+9)%10;
   return '<span class="dg"><i style="transform:translateY(-'+pv+'em)" data-to="'+ch+'">0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</i></span>'}).join('')+'</span>'}
 function bigOf(o){return o.txt?'<b class="txt'+(o.small?' sm':'')+'">'+esc(o.big)+'</b>':roll(o.big)}
-function dial(frac,lab,big,subt){var R=112,C=2*Math.PI*R,f=Math.max(0,Math.min(1,frac)),tk='';
-  for(var n=0;n<60;n++)tk+='<line class="tk'+(n/60<f?' on':'')+'" x1="130" y1="'+(n%5?4:1)+'" x2="130" y2="9" transform="rotate('+n*6+' 130 130)"/>';
-  return '<div class="dial"><svg viewBox="0 0 260 260" aria-hidden="true"><defs><linearGradient id="ag" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--c2)"/><stop offset="1" style="stop-color:var(--c)"/></linearGradient></defs>'
-   +'<g class="tks">'+tk+'</g><circle class="trk" cx="130" cy="130" r="'+R+'"/>'
-   +'<circle class="arc" id="arc" cx="130" cy="130" r="'+R+'" transform="rotate(-90 130 130)" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+(C*(1-lastFrac)).toFixed(1)+'" data-to="'+(C*(1-f)).toFixed(1)+'" data-f="'+f+'"/>'
-   +'<g class="hdot" id="hdot" style="transform:rotate('+(lastFrac*360).toFixed(1)+'deg)" data-to="'+(f*360).toFixed(1)+'"><circle cx="130" cy="'+(130-R)+'" r="7"/></g></svg>'
+/* 轉盤（12/19 Ken 選 B「只留環」）：一圈淡淡的底環＋剩下時間的弧（顏色跟著緊不緊）。
+   拿掉了 60 格刻度、弧末端的白色圓鈕、漸層和發光；後面也不再畫玻璃圓盤（sky.js 的 GSEL 沒有 .dial） */
+function dial(frac,lab,big,subt){var R=112,C=2*Math.PI*R,f=Math.max(0,Math.min(1,frac));
+  return '<div class="dial"><svg viewBox="0 0 260 260" aria-hidden="true"><circle class="trk" cx="130" cy="130" r="'+R+'"/>'
+   +'<circle class="arc" id="arc" cx="130" cy="130" r="'+R+'" transform="rotate(-90 130 130)" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+(C*(1-lastFrac)).toFixed(1)+'" data-to="'+(C*(1-f)).toFixed(1)+'" data-f="'+f+'"/></svg>'
    +'<div class="in"><span class="lab">'+lab+'</span><span class="big">'+big+'</span><span class="rem">'+(subt||'&nbsp;')+'</span></div><span class="rip"></span></div>'}
 
 /* ---------- 現在 ---------- */
@@ -973,10 +972,10 @@ function render(){
   if(tab!==lastTab){app.scrollTop=0;lastTab=tab}
   /* 水滴和換頁同一刻開始：水波的圈就是新舊兩頁的交界 */
   if(arrFx){var fx0=arrFx;arrFx=null;fx0.t0=performance.now();if(window.Sky&&Sky.drop)Sky.drop(fx0.x,fx0.y);waveFx(fx0,oldEl)} /* 頁面本身不捲，捲的是 #app；換分頁時回到最上面 */
-  var a=document.getElementById('arc'),hd=document.getElementById('hdot'),rl=document.querySelector('.roll');
+  var a=document.getElementById('arc'),rl=document.querySelector('.roll');
   lastBig=rl?rl.dataset.s:'';if(a)lastFrac=+a.dataset.f;
   requestAnimationFrame(function(){requestAnimationFrame(function(){
-    if(a){a.setAttribute('stroke-dashoffset',a.dataset.to);hd.style.transform='rotate('+hd.dataset.to+'deg)'}
+    if(a)a.setAttribute('stroke-dashoffset',a.dataset.to);
     [].forEach.call(document.querySelectorAll('.dg i'),function(el){el.style.transform='translateY(-'+el.dataset.to+'em)'})})});
   if(tab==='plan'){var lm=document.querySelector('.linemap');if(lm&&planAnim&&!calm){lm.classList.add('draw');[].forEach.call(lm.children,function(el,n){el.style.setProperty('--i',n)})}planAnim=false}
   drawSheet()}
