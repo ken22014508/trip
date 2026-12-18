@@ -157,7 +157,7 @@ var DROP_FS=HEAD+['','uniform vec3 uDL;uniform sampler2D uWp;',
 ' vec2 c=Drops(uv,t,l0,uDL.y,uDL.z);vec2 e=vec2(.0016,0.);float cx=Drops(uv+e,t,l0,uDL.y,uDL.z).x;float cy=Drops(uv+e.yx,t,l0,uDL.y,uDL.z).x;',
 ' o=vec4(clamp(vec2(cx-c.x,-(cy-c.x))*2.+.5,0.,1.),c.x,c.y);}'].join('\n');
 var COMP_FS=HEAD+['',
-'uniform int uN;uniform vec4 uR[24];uniform vec4 uC[24];uniform float uRad[24];uniform vec4 uK[24];uniform float uWet,uMist,uFrost,uSR,uDay,uGy,uSwp;uniform vec4 uDrop;uniform vec4 uWv;uniform float uOp[24];uniform vec4 uRip;uniform vec3 uDL;',
+'uniform int uN;uniform vec4 uR[24];uniform vec4 uC[24];uniform vec2 uRad[24];uniform vec4 uK[24];uniform float uWet,uMist,uFrost,uSR,uDay,uGy,uSwp;uniform vec4 uDrop;uniform vec4 uWv;uniform float uOp[24];uniform vec4 uRip;uniform vec3 uDL;',
 'uniform sampler2D uSky,uOcc,uWp,uDr,uTo,uTn;uniform vec4 uTx;uniform float uTon;',
 'vec3 dec(vec3 v){v=min(pow(v,vec3(1.9)),vec3(.995));return -log(1.-v)/1.1;}',
 'vec2 tuv(vec2 p){return vec2(p.x/uV.x,1.-p.y/uV.y);}',
@@ -208,15 +208,30 @@ var COMP_FS=HEAD+['',
 /*  換頁（11/28 改）：uWv＝圓心 xy、水波第一圈的半徑 R（z，負數＝沒有在換頁）、字的半寬 G（w）。舊頁的玻璃 uOp 是負的，只畫在 R 外；新頁的只畫在 R 內。
     邊緣只留 ±1.5px：同一塊面板新舊兩頁都有時，寬的交界會讓那一圈的玻璃變半透明。字（轉盤）在 R±G 這一窄條裡消失，見最後的乙案 */
 'float wv(int i,vec2 p){float o=uOp[i];if(uWv.z>=0.){float dd=length(p-uWv.xy);if(o<0.)o=-o*smoothstep(uWv.z-1.5,uWv.z+1.5,dd);else o=uWv.z<=0.?0.:o*(1.-smoothstep(uWv.z-1.5,uWv.z+1.5,dd));}return abs(o);}',
+/*  圓角矩形的距離＋方向（梯度），水滴融合時用來混法線 */
+'vec3 sdgRB(vec2 p,vec2 b,float r){vec2 w=abs(p)-b+r;float g=max(w.x,w.y);vec2 q=max(w,0.);float l=length(q);vec2 gr=g>0.?q/max(l,1e-5):(w.x>w.y?vec2(1.,0.):vec2(0.,1.));return vec3((g>0.?l:g)-r,sign(p)*gr);}',
+/*  液態玻璃像水滴（12/18）：同一組（uRad.y 一樣、在清單裡相鄰）的按鈕用 smooth-min 融在一起。
+    平常只融 3px（看不出來）；按住那顆時融合半徑跟著按下的程度長到 24px，它會伸過去黏住旁邊那顆，放開再斷開。
+    融合範圍、按下程度都用「目前這一點最靠近的那顆」，同一組裡沒按的兩顆不會互相黏。
+    smooth-min 的梯度剛好是兩個梯度照比例混（gN），距離用 gS/|gN| 估：不除的話頸部正中間會被當成邊緣，亮成一條線 */
 'vec3 world(vec2 p,float lod0,out float gm,out float tk){',
-' int top=-1;float tsd=1e9;float shd=0.;float tOp=1.;gm=0.;tk=0.;',
-' for(int i=0;i<24;i++){if(i>=uN)break;vec4 c=uC[i];if(p.x<c.x||p.y<c.y||p.x>c.z||p.y>c.w)continue;float vo=wv(i,p);if(vo<.01)continue;vec4 r=uR[i];',
-'  float sd=sdRB(p-r.xy-r.zw*.5,r.zw*.5,uRad[i]);if(sd<1.){top=i;tsd=sd;tOp=vo;}',
-'  float s2=sdRB(p-r.xy-r.zw*.5-vec2(0.,8.),r.zw*.5,uRad[i]);float sk=uK[i].a>4.5?.45:.24;shd=max(shd,(1.-smoothstep(-6.,22.,s2))*sk*vo);}',
+' int top=-1;float tsd=1e9;float shd=0.;float tOp=1.;gm=0.;tk=0.;vec2 tn=vec2(0.);bool tg=false;float tp=0.;',
+' float gI=0.,gS=1e9,gO=0.,gP=0.,gB=0.;vec2 gN=vec2(0.);int gT=-1;',
+' for(int i=0;i<24;i++){if(i>=uN)break;float G=uRad[i].y;',
+'  if(gI>.5&&G!=gI){if(gS<1.){top=gT;tsd=gS/max(length(gN),.15);tOp=gO;tn=gN;tg=true;tp=gB;}gI=0.;}',
+'  vec4 c=uC[i];if(p.x<c.x||p.y<c.y||p.x>c.z||p.y>c.w)continue;float vo=wv(i,p);if(vo<.01)continue;vec4 r=uR[i];vec2 hb=r.zw*.5;vec2 cq=p-r.xy-hb;',
+'  if(G>.5){vec3 sg=sdgRB(cq,hb,uRad[i].x);float pr=uK[i].a>1.5&&uK[i].a<4.5?uK[i].a-2.:0.;',
+'   if(gI<.5){gI=G;gS=sg.x;gN=sg.yz;gT=i;gO=vo;gP=pr;gB=pr;}',
+'   else{float kk=3.+21.*max(gP,pr);float hh=clamp(.5+.5*(gS-sg.x)/kk,0.,1.);gS=mix(gS,sg.x,hh)-kk*hh*(1.-hh);gN=mix(gN,sg.yz,hh);gB=mix(gB,pr,hh);gO=max(gO,vo);if(hh>.5){gT=i;gP=pr;}}}',
+'  else{float sd=sdRB(cq,hb,uRad[i].x);if(sd<1.){top=i;tsd=sd;tOp=vo;tg=false;}}',
+'  float s2=sdRB(cq-vec2(0.,8.),hb,uRad[i].x);float sk=uK[i].a>4.5?.45:.24;shd=max(shd,(1.-smoothstep(-6.,22.,s2))*sk*vo);}',
+' if(gI>.5&&gS<1.){top=gT;tsd=gS/max(length(gN),.15);tOp=gO;tn=gN;tg=true;tp=gB;}',
 ' if(top<0)return skyAt(p,lod0)*(1.-shd);',
-' vec4 r=uR[top];float rad=uRad[top];vec4 K=uK[top];vec2 cq=p-r.xy-r.zw*.5;vec2 hb=r.zw*.5;',
-' float e1=sdRB(cq+vec2(1,0),hb,rad)-sdRB(cq-vec2(1,0),hb,rad);float e2=sdRB(cq+vec2(0,1),hb,rad)-sdRB(cq-vec2(0,1),hb,rad);vec2 n=normalize(vec2(e1,e2)+1e-5);',
-' vec2 ld=normalize(uSunP+vec2(uGy*60.,0.)-p+1e-4);vec3 g;float kind=K.a;float press=0.;float drop=0.;if(kind>4.5){press=kind-5.;kind=1.;drop=1.;}else if(kind>1.5){press=kind-2.;kind=1.;}',
+' vec4 r=uR[top];float rad=uRad[top].x;vec4 K=uK[top];vec2 cq=p-r.xy-r.zw*.5;vec2 hb=r.zw*.5;vec2 n;',
+' if(tg)n=normalize(tn+1e-5);else{float e1=sdRB(cq+vec2(1,0),hb,rad)-sdRB(cq-vec2(1,0),hb,rad);float e2=sdRB(cq+vec2(0,1),hb,rad)-sdRB(cq-vec2(0,1),hb,rad);n=normalize(vec2(e1,e2)+1e-5);}',
+' vec2 ld=normalize(uSunP+vec2(uGy*60.,0.)-p+1e-4);vec3 g;float kind=K.a;float press=0.;float drop=0.;if(kind>4.5){press=kind-5.;kind=1.;drop=1.;}else if(kind>1.5){press=kind-2.;kind=1.;}if(tg)press=tp;',
+/*  反光的方向：平常從左上來；看得到太陽時偏向太陽（傾斜手機也跟著動）。s1g＝朝光的邊、s2g＝對角（光穿過玻璃在另一邊反一點） */
+' vec2 Lg=normalize(mix(vec2(-.45,-1.),ld,.6*clamp(uSunV*gOcc,0.,1.)));float s1g=max(dot(n,Lg),0.),s2g=max(dot(n,-Lg),0.);',
 /*  水面：平常微微起伏；按下時從手指的位置盪開幾圈水波，把後面的景色推開再收回 */
 ' float wa=kind>.5||kind<-.5?1.:.45;vec2 wob=(vec2(vn(p/64.+vec2(uT*.22,0.)),vn(p/64.+vec2(5.,uT*.18)))-.5)*6.*wa;',
 ' if(uRip.z<1.3&&uRip.x>r.x&&uRip.x<r.x+r.z&&uRip.y>r.y&&uRip.y<r.y+r.w){float age=uRip.z;vec2 dv=p-uRip.xy;float rr=length(dv);float c=age*max(r.z,r.w)*.75+4.;float x=rr-c;',
@@ -235,22 +250,24 @@ var COMP_FS=HEAD+['',
 /*  霧面面板 */
 '  float bw=min(18.,min(hb.x,hb.y));float e=1.-smoothstep(0.,bw,-tsd);',
 '  g=skyF(pw+n*e*e*bw*1.4);g=mix(g*(.80-.22*uLum)+.018,g*.82+vec3(.2,.21,.24),uDay);',
-'  float face=max(dot(n,ld),0.);float rim=smoothstep(-3.,-.3,tsd);g+=rim*(.05+.35*face*gOcc+1.5*uFlash)*mix(vec3(1.),sunT()*1.6,.4);',
+'  float face=max(dot(n,ld),0.);float rim=smoothstep(-1.8,-.25,tsd);g+=rim*(.07+.9*pow(s1g,8.)+.35*pow(s2g,8.)+.3*face*gOcc+1.5*uFlash)*mix(vec3(1.),sunT()*1.6,.3);',
 '  g+=e*e*.035;g+=.04*(1.-smoothstep(0.,hb.y*1.2,p.y-r.y));',
 ' }else{',
-/*  液態玻璃：中間清楚、邊緣像透鏡一樣把背景彎進來、分出一點彩虹邊，上緣和朝光處亮 */
-'  float bw=min(min(hb.x,hb.y)*.95,22.)*(1.+press*.35);float d=clamp(-tsd/bw,0.,1.);float h=sqrt(1.-(1.-d)*(1.-d));float k=(1.-h);',
-'  vec2 off=-n*k*bw*(2.2+press*1.5)+(cq/max(hb,vec2(1.)))*(-6.*press);',
+/*  液態玻璃（12/18 改成像 iOS）：斜面窄、集中在最外圈，背景在邊緣被擠彎、分出一點彩虹邊；中間清透、比背景亮一點。
+    邊緣一條細亮線，朝光的角（平常左上）最亮、對角一點反光，斜面裡朝光那側有一點柔光。
+    透明的玻璃看得到後面的星星（星星在合成這一段才畫，所以這裡另外加，跟著折射）。
+    以前斜面寬到蓋滿半顆按鈕、整圈再壓暗 22%，看起來像一圈灰色的霧面塑膠；頂端那塊大光斑也拿掉了（比較像以前的水晶按鈕，不像 iOS） */
+'  float bw=min(min(hb.x,hb.y)*.62,16.)*(1.+press*.3);float d=clamp(-tsd/bw,0.,1.);float h=sqrt(1.-(1.-d)*(1.-d));float k=(1.-h);',
+'  vec2 off=-n*k*k*bw*(2.6+press*1.6);',
 '  vec3 c0=skyAt(pw+off,.2);',
-'  if(k>.02){c0.r=skyAt(pw+off*1.18,.2).r;c0.b=skyAt(pw+off*.82,.2).b;}',
-'  g=mix(c0*(1.04-.18*uLum),c0*.9+vec3(.16,.17,.19),uDay);',
-'  vec3 tint=K.rgb;float tl=dot(tint,vec3(1.));if(tl>.01){g=tint*(.78+.45*h)+c0*.1;tk=1.;}',
-'  float edge=smoothstep(-3.,-.4,tsd);vec2 Ld=normalize(vec2(-.45,-1.));float up=max(dot(n,Ld),0.);float dn2=max(dot(n,-Ld),0.);float face=max(dot(n,ld),0.)*gOcc;',
-'  g*=1.-.22*smoothstep(.05,.7,k)*(1.-edge);',
-'  g+=edge*(.25+1.5*pow(up,2.)+.9*face+.6*pow(dn2,2.)+2.5*uFlash);',
-'  g+=pow(k,1.5)*dn2*.45;',
-'  vec2 cc2=(cq-vec2(0.,-hb.y*.42))/(hb*vec2(.82,.42));g+=smoothstep(1.,.1,length(cc2))*.16*(1.-press*.5);',
-'  g+=press*.08;',
+'  if(k>.05){c0.r=skyAt(pw+off*1.12,.2).r;c0.b=skyAt(pw+off*.88,.2).b;}',
+'  g=mix(c0*(1.05-.16*uLum)+.003,c0*.9+vec3(.15,.16,.18),uDay);',
+'  vec3 tint=K.rgb;float tl=dot(tint,vec3(1.));if(tl>.01){g=tint*(.8+.4*h)+c0*.1;tk=1.;}else g+=stars(pw+off)*.8;',
+'  float face=max(dot(n,ld),0.)*gOcc;float rim=smoothstep(-1.8,-.25,tsd);float bev=1.-smoothstep(0.,bw*.4,-tsd);',
+'  g+=rim*(.14+1.6*pow(s1g,8.)+.55*pow(s2g,8.)+.3*face+2.5*uFlash);',
+'  g+=bev*(.07*pow(s1g,3.)+.035*pow(s2g,3.))*(1.-uDay*.35);',
+'  g+=pow(k,3.)*.07;',
+'  g+=press*.06;',
 /*  路線條上的水珠：像一滴厚厚的水——中間把後面放大、邊緣暗、左上一點強反光、右下聚光 */
 '  if(drop>.5){vec2 q=cq/hb;float rr=length(q);',
 /*   透明的水滴：像透鏡一樣把後面的景色倒過來放大；邊緣一圈細細的暗邊；左上一點清楚的反光；狀態色只在底部的聚光和外圈，不染整顆 */
@@ -339,12 +356,13 @@ var KB=new Float32Array(NMAX*4),tintC=new WeakMap(),prC=new WeakMap(),pressEl=nu
 function toLin(c){return c.map(function(v){v=Math.pow(clamp(v/255,0,.97),1.9);return -Math.log(1-v)/1.1})}
 function tintOf(el){if(el.matches('.opt.ai'))return toLin([52,138,190]);if(!el.matches('.pb'))return [0,0,0];var v=getComputedStyle(el).getPropertyValue('--c').trim()||getComputedStyle(el).getPropertyValue('--line').trim(),m;
   if(/^#[0-9a-f]{6}/i.test(v))m=hex(v);else if((m=v.match(/\d+(\.\d+)?/g)))m=m.slice(0,3).map(Number);else return [0,0,0];return toLin(m)}
-var RB=new Float32Array(NMAX*4),CB=new Float32Array(NMAX*4),RD=new Float32Array(NMAX),nR=0;
+var RB=new Float32Array(NMAX*4),CB=new Float32Array(NMAX*4),RD=new Float32Array(NMAX*2),nR=0;
 /* 換頁中：舊面板整塊已在外圈內、新面板整塊還在內圈外，就不用畫，省下面板上限（NMAX） */
 function wvSkip(el,r){var old=!!el.closest('.xold'),cx=Math.max(r.left,Math.min(WV.x,r.right)),cy=Math.max(r.top,Math.min(WV.y,r.bottom)),near=Math.hypot(cx-WV.x,cy-WV.y),
     far=Math.max(Math.hypot(r.left-WV.x,r.top-WV.y),Math.hypot(r.right-WV.x,r.top-WV.y),Math.hypot(r.left-WV.x,r.bottom-WV.y),Math.hypot(r.right-WV.x,r.bottom-WV.y));
   return old?far<WV.ro-18:(WV.ro<=0||near>WV.ro+18)}
-function collect(){var els=document.querySelectorAll(GSEL),n=0,s='',fadeMode=document.body.classList.contains('intro')||document.body.classList.contains('lock')||document.body.classList.contains('xfade');
+/* 水滴融合的分組：液態玻璃、在清單裡緊接著、同一個父元素（並排的按鈕、同一列的小按鈕）才同一組；包在裡面的不同組，不然會被外面那顆吃掉 */
+function collect(){var els=document.querySelectorAll(GSEL),n=0,s='',gid=0,gPar=null,gAt=-9,fadeMode=document.body.classList.contains('intro')||document.body.classList.contains('lock')||document.body.classList.contains('xfade');
   for(var k=0;k<els.length&&n<NMAX;k++){var el=els[k];if(el.matches(SOLID))continue;var r=el.getBoundingClientRect();if(WV.on&&wvSkip(el,r))continue;var isD=el.classList&&el.classList.contains('dial');if(isD){var ins=r.width*.03;r={left:r.left+ins,top:r.top+ins,width:r.width-2*ins,height:r.height-2*ins,right:r.right-ins,bottom:r.bottom-ins}}if(r.width<4||r.height<4||r.bottom<0||r.top>H||r.right<0||r.left>W)continue;
     var cl=clipC.get(el);if(cl===undefined){cl=clipOf(el);clipC.set(el,cl)}var c=cl?cl.getBoundingClientRect():{left:-1e4,top:-1e4,right:1e4,bottom:1e4};
     if(r.right<c.left||r.left>c.right||r.bottom<c.top||r.top>c.bottom)continue;
@@ -353,7 +371,8 @@ function collect(){var els=document.querySelectorAll(GSEL),n=0,s='',fadeMode=doc
     var pv=prC.get(el)||0;pv=(el===pressEl||(document.body.classList.contains('dragging')&&el.classList&&el.classList.contains('kb')))?Math.min(1,pv+.25):Math.max(0,pv-.12);prC.set(el,pv);
     KB.set([tn[0],tn[1],tn[2],isD?-1:lq?(pv>0?2+pv:1):0],n*4);s+=pv.toFixed(2);
     var op=1;if(fadeMode){for(var e2=el;e2&&e2!==document.body;e2=e2.parentElement){op*=+getComputedStyle(e2).opacity}}OPB[n]=el.closest('.xold')?-op:op;s+=op.toFixed(2);
-    RB.set([r.left,r.top,r.width,r.height],n*4);CB.set([c.left,c.top,c.right,c.bottom],n*4);RD[n]=rad;n++;
+    var gp=0;if(lq&&!isD){var pe=el.parentElement;if(pe!==gPar||gAt!==n-1)gid++;gp=gid;gPar=pe;gAt=n}
+    RB.set([r.left,r.top,r.width,r.height],n*4);CB.set([c.left,c.top,c.right,c.bottom],n*4);RD[n*2]=rad;RD[n*2+1]=gp;n++;
     s+=(r.left|0)+','+(r.top|0)+','+(r.width|0)+','+(r.height|0)+';'}
   nR=n;var ch=s!==sig;sig=s;return ch}
 /* ---- 參數緩動：目標值 T，目前值 A。[上升時間, 下降時間]（秒） ---- */
@@ -389,7 +408,7 @@ function drawComp(t){drawDrops(t);var P=PR.comp,u=P.u;setU(P,t);gl.uniform1f(u.u
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,txS);gl.uniform1i(u.uSky,0);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,txO);gl.uniform1i(u.uOcc,1);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,wtex);if(wDirty){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,wpc);wDirty=false}gl.uniform1i(u.uWp,2);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,TX.o||wtex);gl.uniform1i(u.uTo,4);gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,TX.n||wtex);gl.uniform1i(u.uTn,5);gl.uniform4f(u.uTx,TX.r[0],TX.r[1],TX.r[2],TX.r[3]);gl.uniform1f(u.uTon,TX.on&&TX.o&&TX.n?1:0);gl.activeTexture(gl.TEXTURE0);
-  gl.uniform1i(u.uN,nR);if(nR){gl.uniform1fv(u.uOp,OPB);gl.uniform4fv(u.uR,RB);gl.uniform4fv(u.uC,CB);gl.uniform1fv(u.uRad,RD);gl.uniform4fv(u.uK,KB)}
+  gl.uniform1i(u.uN,nR);if(nR){gl.uniform1fv(u.uOp,OPB);gl.uniform4fv(u.uR,RB);gl.uniform4fv(u.uC,CB);gl.uniform2fv(u.uRad,RD);gl.uniform4fv(u.uK,KB)}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.drawArrays(gl.TRIANGLES,0,3)}
 /* 省電分級：天氣在變、拖動、下雨下雪時全速；晴天靜止時天空每秒 10 張、合成看有沒有東西在動 */
 var LW=0,LH=0,CK=0,PRE=null;

@@ -786,15 +786,70 @@ function sheetHtml(){if(!sh)return '';var i=cur,D=DAYS[i],h='';
   if(sh.t==='rate')return '<div class="st">匯率</div><div class="row">1 '+TRIP.cur+' = <input type="number" id="rate" step="0.0001" value="'+S.rate+'" aria-label="匯率"> '+TRIP.home+'</div>'+MONEY_NOTES.map(function(n){return '<p class="sub">'+esc(n)+'</p>'}).join('');
   return ''}
 
-function drawSheet(){var c=sheetHtml();if(!c){sheet.hidden=true;sheet.className='';document.body.classList.remove('lock');return}
+/* 彈簧：0 → 1，z<1 會稍微衝過頭再回來（SwiftUI 的 response、dampingFraction） */
+function sprP(t,resp,z){var w=2*Math.PI/resp,wd=w*Math.sqrt(1-z*z);return 1-Math.exp(-z*w*t)*(Math.cos(wd*t)+z*w/wd*Math.sin(wd*t))}
+function glOn(){return !calm&&document.body.classList.contains('glgl')}
+/* 一段用 requestAnimationFrame 跑的動畫：f(秒) 回傳 false 就結束。畫面在背景、rAF 不跑時，時間到也會收尾，不會卡在半路 */
+function fxRun(f,done,max){var o={on:true,stop:function(){if(!o.on)return;o.on=false;cancelAnimationFrame(o.raf);clearTimeout(o.to);done()}},t0=performance.now();
+  o.to=setTimeout(o.stop,(max||1)*1000+400);
+  (function fr(){if(!o.on)return;if(f((performance.now()-t0)/1000))o.raf=requestAnimationFrame(fr);else o.stop()})();return o}
+
+/* 面板從按鈕長出來（12/18，學 iOS 的液態玻璃）：一開始就是按下的那顆按鈕的大小和位置，照彈簧長成整個面板；關掉時縮回那顆按鈕。
+   做法：面板本身不動，用 clip-path 裁成按鈕大小的圓角矩形，再用 translate 把那一塊搬到按鈕的位置，兩個一起照彈簧走（不用 scale，字不會被壓扁）。
+   面板的霧面玻璃一開始透明、長出來時淡入，裡面的字長到一半才出來。只有玻璃主題、沒開減少動態時才做；找不到按鈕時照舊從下面滑上來 */
+var shFrom=null,shOrig=null,shAnim=null;
+function shKey(b){var d=b.dataset,c=b.classList[0];return (c?'.'+c:'button')+'[data-sheet="'+d.sheet+'"]'+(d.id?'[data-id="'+String(d.id).replace(/["\\]/g,'')+'"]':'')}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-sheet]');
+  if(b&&app.contains(b))shFrom={r:b.getBoundingClientRect(),rad:parseFloat(getComputedStyle(b).borderTopLeftRadius)||12,key:shKey(b),t:performance.now()}},true);
+function shPose(b,bd,B,S,p,rad,dy){var q=1-p,lx=Math.max(0,Math.min(B.left-S.left,S.width-B.width)),
+    l=lx*q,r=Math.max(0,S.width-lx-B.width)*q,bt=Math.max(0,S.height-B.height)*q,
+    tx=(B.left-S.left-lx)*q,ty=(B.top-S.top)*q+(dy||0)*Math.max(0,p),rr=rad+(30-rad)*Math.max(0,Math.min(1,p)),cp='inset(0px '+r.toFixed(1)+'px '+bt.toFixed(1)+'px '+l.toFixed(1)+'px round '+rr.toFixed(1)+'px)';
+  b.style.transform='translate('+tx.toFixed(1)+'px,'+ty.toFixed(1)+'px)';b.style.clipPath=cp;b.style.webkitClipPath=cp;
+  b.style.opacity=Math.max(0,Math.min(1,p/.16)).toFixed(3);b.style.setProperty('--mo',Math.max(0,Math.min(1,(p-.35)/.4)).toFixed(3));
+  if(bd)bd.style.opacity=Math.max(0,Math.min(1,p)).toFixed(3)}
+function shClr(b){b.classList.remove('mo');b.style.transform=b.style.clipPath=b.style.webkitClipPath=b.style.opacity='';b.style.removeProperty('--mo')}
+function shGrow(b){var f=shFrom;shFrom=null;if(!f||!glOn()||performance.now()-f.t>700)return false;
+  shOrig={key:f.key,rad:f.rad};var S=b.getBoundingClientRect();b.classList.add('mo');
+  shAnim=fxRun(function(t){shPose(b,null,f.r,S,t>=.7?1:sprP(t,.42,.78),f.rad);return t<.7},function(){shClr(b)},.7);return true}
+function shShrink(){var b=sheet.querySelector('.sb'),o=shOrig;shOrig=null;if(!b||!o||!glOn())return false;
+  var to=app.querySelector(o.key),B=to&&to.getBoundingClientRect();if(!B||B.width<4||B.bottom<0||B.top>innerHeight)return false;
+  var m=/translateY\((-?[\d.]+)px\)/.exec(b.style.transform||''),dy=m?+m[1]:0;b.style.transform='';
+  var S=b.getBoundingClientRect(),bd=sheet.querySelector('.bd');sheet.classList.add('out');b.classList.add('mo');
+  shAnim=fxRun(function(t){if(to.isConnected)B=to.getBoundingClientRect();shPose(b,bd,B,S,t>=.55?0:1-sprP(t,.36,.86),o.rad,dy);return t<.55},
+    function(){sheet.hidden=true;sheet.className='';shClr(b);if(bd)bd.style.opacity=''},.55);return true}
+function drawSheet(){var c=sheetHtml();if(shAnim){var a=shAnim;shAnim=null;a.stop()}
+  if(!c){var open=!sheet.hidden&&!sheet.classList.contains('out');document.body.classList.remove('lock');if(open&&sheet.className!=='full'&&shShrink())return;
+    sheet.hidden=true;sheet.className='';shOrig=null;return}
   var full=sh.t==='desk';sheet.className=full?'full':'';
   var keep=sheet.querySelector('.sb'),top=keep?keep.scrollTop:0;
   sheet.innerHTML=full?c:'<div class="bd" data-close="1"></div><div class="sb" role="dialog" aria-modal="true"><div class="grab" data-close="1"></div>'+c+'</div>';
   var was=sheet.hidden;sheet.hidden=false;document.body.classList.add('lock');
-  var b=sheet.querySelector('.sb');if(b){if(was)b.classList.add('in');else b.scrollTop=top}}
+  var b=sheet.querySelector('.sb');if(b){if(was){if(!shGrow(b))b.classList.add('in')}else b.scrollTop=top}else shFrom=null}
+
+/* 分頁列的玻璃泡（12/18，學 iOS）：換分頁時像一滴水滑過去——跑的時候被拉長、浮起來變成放大鏡，經過的圖示被放大，到了再彈一下停住。
+   泡泡（.ind）蓋在按鈕上面、不吃點擊；裡面有一排一樣的圖示（.lzr），平常跟下面的圖示完全疊在一起，滑動時以泡泡中心放大。
+   位置全部用 px 算（tabPose），視窗大小變了重算。減少動態、不是玻璃主題時直接跳過去 */
+var tabTi=-1,tabX=0,tabA=null;
+function tabPose(X,m,sx,sy){var ind=tabsEl.firstChild,lz=ind&&ind.firstChild,lr=lz&&lz.firstChild;if(!lr||tabsEl.hidden)return;
+  var w=ind.offsetWidth,still=X==null;if(still){X=tabTi*w;m=1}tabX=X;
+  ind.style.transform=still?'':'translateX('+X.toFixed(1)+'px) scale('+sx.toFixed(3)+','+sy.toFixed(3)+')';if(still)ind.style.removeProperty('--lf');else ind.style.setProperty('--lf',Math.max(0,Math.min(1,(m-1)/.2)).toFixed(3));
+  if(!lz.offsetWidth){tabMask();return}var lw=lz.offsetWidth,lh=lz.offsetHeight,lx=ind.offsetLeft+lz.offsetLeft+X,ly=ind.offsetTop+lz.offsetTop,cx=ind.offsetLeft+X+w/2,hw=lw/2*(still?1:sx);
+  tabMask(cx-hw+5,cx+hw-5);
+  lr.style.width=tabsEl.clientWidth+'px';lr.style.height=tabsEl.clientHeight+'px';
+  lr.style.transform='translate('+(lw/2-m*(lx+lw/2)).toFixed(1)+'px,'+(lh/2-m*(ly+lh/2)).toFixed(1)+'px) scale('+m.toFixed(3)+')'}
+/* 泡泡底下原本的圖示遮掉（A～B 是泡泡左右邊，扣掉圓角），泡泡裡那排一樣的圖示代替它們；不給參數＝全部拿掉 */
+function tabMask(A,B){[].forEach.call(tabsEl.querySelectorAll('button'),function(b){var v='';
+  if(A!=null){var a=A-b.offsetLeft,c=B-b.offsetLeft;v='linear-gradient(90deg,#000 '+(a-2).toFixed(1)+'px,transparent '+(a+2).toFixed(1)+'px,transparent '+(c-2).toFixed(1)+'px,#000 '+(c+2).toFixed(1)+'px)'}
+  b.style.webkitMaskImage=v;b.style.maskImage=v})}
+function tabGo(n){var old=tabTi;tabTi=n;tabsEl.style.setProperty('--ti',n);
+  if(old<0||old===n||!glOn()||tabsEl.hidden){if(old!==n&&tabA)tabA.stop();if(!tabA)tabPose();return}
+  var w=tabsEl.firstChild.offsetWidth,X0=tabA?tabX:old*w,X1=n*w,pX=X0,pT=0;if(tabA){var a2=tabA;tabA=null;a2.stop()}
+  tabA=fxRun(function(t){var X=X0+(X1-X0)*(t>=.7?1:sprP(t,.45,.66)),v=t>pT?Math.abs(X-pX)/(t-pT):0,st=Math.min(.18,v/3200),u=Math.min(1,t/.5),lift=u<1?Math.sin(Math.PI*u):0;
+    pX=X;pT=t;tabPose(X,1+.2*lift,1+st+.05*lift,1-st*.4+.07*lift);return t<.7},function(){tabA=null;tabPose()},.7)}
+addEventListener('resize',function(){if(!tabA)tabPose()});
 
 var TABS=[['now','現在'],['plan','行程'],['more','更多']];
-tabsEl.innerHTML='<i class="ind"></i>'+TABS.map(function(t){return '<button data-tab="'+t[0]+'">'+ico(t[0])+'<span>'+t[1]+'</span></button>'}).join('');
+tabsEl.innerHTML='<i class="ind"><i class="lz" aria-hidden="true"><i class="lzr">'+TABS.map(function(t){return '<b>'+ico(t[0])+'<span>'+t[1]+'</span></b>'}).join('')+'</i></i></i>'+TABS.map(function(t){return '<button data-tab="'+t[0]+'">'+ico(t[0])+'<span>'+t[1]+'</span></button>'}).join('');
 /* 天空：背景顏色跟著當地時間走，晚上有星星，下雨有雨絲 */
 var SKY=[[0,'070B18','101C30'],[5,'15173A','40284F'],[7,'12305A','2A6788'],[12,'0D3A6E','197698'],[16,'18305F','54477A'],[18,'251B49','7E4347'],[20,'0B1124','1A2944'],[24,'070B18','101C30']];
 function mix(a,b,t){var o='#';for(var n=0;n<3;n++){var x=parseInt(a.substr(n*2,2),16),y=parseInt(b.substr(n*2,2),16);o+=p2x(Math.round(x+(y-x)*t))}return o}
@@ -895,7 +950,7 @@ function render(){
   document.body.dataset.tab=G?'guest':tab;skyRender();
   if(G){tabsEl.hidden=true;app.innerHTML=vGuest();drawSheet();return}
   tabsEl.hidden=false;
-  TABS.forEach(function(t,n){var b=tabsEl.children[n+1],on=tab===t[0];b.className=on?'on':'';if(on){b.setAttribute('aria-current','page');tabsEl.style.setProperty('--ti',n)}else b.removeAttribute('aria-current')});
+  TABS.forEach(function(t,n){var b=tabsEl.children[n+1],on=tab===t[0];b.className=on?'on':'';if(on){b.setAttribute('aria-current','page');tabGo(n)}else b.removeAttribute('aria-current')});
   if(!G){var J0=track(cur),jk=DK(cur)+'|'+J0.at+'|'+J0.here;
     if(tab==='now'&&lastJK&&lastJK!==jk&&lastJK.split('|')[0]===DK(cur)&&!arrFx&&!sh&&!calm){var le=app.querySelector('.locl');
       if(le){var lr=le.getBoundingClientRect(),lx=lr.left+lr.width/2,ly=lr.top+lr.height/2;arrFx={x:lx,y:ly,t0:performance.now(),v:Math.max(300,innerHeight*.62)}}}

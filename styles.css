@@ -775,3 +775,22 @@ body.glgl.day #sheet .rmap .r.n .c .xf{background:rgba(255,170,0,.28)}
 @media (prefers-reduced-motion:no-preference){
   #sheet .rmap .r.you .k i,#sheet .rmap .r.n.at .k i{animation:youPulse 1.8s ease-in-out infinite}
   @keyframes youPulse{50%{box-shadow:0 0 0 6px rgba(143,224,255,.15),0 0 18px 6px rgba(143,224,255,.45)}}}
+
+/* ===== 12/18 液態玻璃像 iOS ===== */
+/* 面板從按鈕長出來（app.js shGrow／shShrink）：裡面的字長到一半才出來；縮回去的時候不擋手指 */
+#sheet .sb.mo>*{opacity:var(--mo,1)}
+#sheet.out{pointer-events:none}
+/* 分頁列的玻璃泡：蓋在按鈕上面（不吃點擊），裡面一排一樣的圖示平常跟下面疊在一起，滑動時放大（app.js tabGo、tabPose）。
+   平常是一顆淡淡的底座；滑動時（--lf 從 0 到 1 再回 0）變透明。泡泡範圍裡原本的圖示用 mask 遮掉（tabMask），只看到泡泡裡那一排。
+   試過用泡泡自己的 backdrop-filter 把下面的圖示糊掉：玻璃裡再一層模糊，Chrome 會整顆變白，iPhone 也不一定一樣，不用 */
+#tabs .lz{display:none}
+body.glgl #tabs .ind{z-index:2;transition:none;font-style:normal;transform-origin:50% 50%}
+body.glgl #tabs .ind::after{display:none}
+body.glgl #tabs .lz{display:block;position:absolute;top:0;bottom:0;left:3px;right:3px;border-radius:26px;overflow:hidden;font-style:normal;
+  background:linear-gradient(180deg,rgba(255,255,255,calc(.16 + .1*var(--lf,0))),rgba(255,255,255,0) 55%),rgba(255,255,255,calc(.13*(1 - .6*var(--lf,0))));
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.42),inset 0 1px .5px rgba(255,255,255,.85),inset 0 -1px 1px rgba(255,255,255,.3),0 2px 10px rgba(0,8,24,.22)}
+body.glgl.day #tabs .lz{background:linear-gradient(180deg,rgba(255,255,255,calc(.4 + .2*var(--lf,0))),rgba(255,255,255,0) 55%),rgba(20,35,59,calc(.08*(1 - .6*var(--lf,0))));
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.95),inset 0 1px .5px #fff,inset 0 -1px 1px rgba(255,255,255,.7),0 0 0 .5px rgba(20,35,59,.1),0 2px 10px rgba(0,8,24,.12)}
+body.glgl #tabs .lzr{position:absolute;left:0;top:0;display:flex;justify-content:center;transform-origin:0 0;color:#fff;font-style:normal}
+body.glgl.day #tabs .lzr{color:#14233B}
+#tabs .lzr b{flex:1;max-width:120px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;font-weight:700}
