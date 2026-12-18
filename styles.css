@@ -470,12 +470,12 @@ body.glgl #tabs .ind::after{width:calc(100% - 6px);height:100%;border-radius:26p
 body.glgl.day #tabs{background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.3)),rgba(235,242,250,.35)!important}
 body.glgl.day #tabs button{color:rgba(20,35,59,.55)}body.glgl.day #tabs button.on{color:#14233B}
 body.glgl.day #tabs .ind::after{background:radial-gradient(90% 70% at 40% 20%,rgba(255,255,255,.9),rgba(255,255,255,.4) 70%)!important}
-/* 彈出面板：厚霧面玻璃；打開時後面的頁面退後 */
+/* 彈出面板：霧面玻璃；打開時後面的頁面退後。12/18 晚上 Ken：再透明一點 → 晚上底色 .55→.36、模糊 30→16px；白天的白 .75/.55→.52/.34（後面的東西隱約看得到，字還清楚） */
 body.glgl #sheet .bd{background:rgba(4,10,22,.28)}
 body.glgl #sheet .sb{left:8px;right:8px;bottom:8px;border-radius:30px;padding-bottom:calc(env(safe-area-inset-bottom) + 18px);
-  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),rgba(16,26,46,.55)!important;-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
+  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03)),rgba(16,26,46,.36)!important;-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);
   box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 0 0 .5px rgba(255,255,255,.2),0 20px 50px -10px rgba(0,8,24,.6)}
-body.glgl.day #sheet .sb{background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,.55)),rgba(236,242,250,.5)!important;color:#14233B;text-shadow:none}
+body.glgl.day #sheet .sb{background:linear-gradient(180deg,rgba(255,255,255,.52),rgba(255,255,255,.34)),rgba(236,242,250,.3)!important;color:#14233B;text-shadow:none}
 body.glgl.day #sheet .sb :is(.ty,.sub,p){color:rgba(20,35,59,.65)}
 body.glgl.day #sheet .grab{background:rgba(20,35,59,.25)}
 body.glgl #app{transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s,filter .3s;transform-origin:50% 30%}
@@ -777,8 +777,8 @@ body.glgl.day #sheet .rmap .r.n .c .xf{background:rgba(255,170,0,.28)}
   @keyframes youPulse{50%{box-shadow:0 0 0 6px rgba(143,224,255,.15),0 0 18px 6px rgba(143,224,255,.45)}}}
 
 /* ===== 12/18 液態玻璃像 iOS ===== */
-/* 面板從按鈕長出來（app.js shGrow／shShrink）：裡面的字長到一半才出來；縮回去的時候不擋手指 */
-#sheet .sb.mo>*{opacity:var(--mo,1)}
+/* 面板從按鈕長出來（app.js shGrow／shShrink／shPlay）：動畫交給瀏覽器跑（Web Animations）；裡面的字包在 .sbi 一整層，長到一半才淡入。
+   v75 是每一行各自淡入（.sb.mo>*），手機上打開會卡一下，改成整層。縮回去的時候不擋手指 */
 #sheet.out{pointer-events:none}
 /* 分頁列的玻璃泡：蓋在按鈕上面（不吃點擊），裡面一排一樣的圖示平常跟下面疊在一起，滑動時放大（app.js tabGo、tabPose）。
    平常是一顆淡淡的底座；滑動時（--lf 從 0 到 1 再回 0）變透明。泡泡範圍裡原本的圖示用 mask 遮掉（tabMask），只看到泡泡裡那一排。

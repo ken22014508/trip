@@ -796,33 +796,44 @@ function fxRun(f,done,max){var o={on:true,stop:function(){if(!o.on)return;o.on=f
 
 /* 面板從按鈕長出來（12/18，學 iOS 的液態玻璃）：一開始就是按下的那顆按鈕的大小和位置，照彈簧長成整個面板；關掉時縮回那顆按鈕。
    做法：面板本身不動，用 clip-path 裁成按鈕大小的圓角矩形，再用 translate 把那一塊搬到按鈕的位置，兩個一起照彈簧走（不用 scale，字不會被壓扁）。
-   面板的霧面玻璃一開始透明、長出來時淡入，裡面的字長到一半才出來。只有玻璃主題、沒開減少動態時才做；找不到按鈕時照舊從下面滑上來 */
+   面板的霧面玻璃一開始透明、長出來時淡入，裡面的字（.sbi 一整層）長到一半才出來。只有玻璃主題、沒開減少動態時才做；找不到按鈕時照舊從下面滑上來。
+   12/18 晚上 Ken：手機上打開有點卡 → 彈簧先取樣成關鍵影格交給瀏覽器跑（Web Animations），不再每一格用 JS 改樣式；字從「每一行各自淡入」改成整層一起 */
 var shFrom=null,shOrig=null,shAnim=null;
 function shKey(b){var d=b.dataset,c=b.classList[0];return (c?'.'+c:'button')+'[data-sheet="'+d.sheet+'"]'+(d.id?'[data-id="'+String(d.id).replace(/["\\]/g,'')+'"]':'')}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-sheet]');
   if(b&&app.contains(b))shFrom={r:b.getBoundingClientRect(),rad:parseFloat(getComputedStyle(b).borderTopLeftRadius)||12,key:shKey(b),t:performance.now()}},true);
-function shPose(b,bd,B,S,p,rad,dy){var q=1-p,lx=Math.max(0,Math.min(B.left-S.left,S.width-B.width)),
+/* 進度 p（0＝按鈕、1＝整個面板）時：面板、裡面的字、後面的暗幕各是什麼樣子。dy＝往下拖了多少（拖下來關掉時從那裡開始縮） */
+function shAt(B,S,p,rad,dy){var q=1-p,lx=Math.max(0,Math.min(B.left-S.left,S.width-B.width)),
     l=lx*q,r=Math.max(0,S.width-lx-B.width)*q,bt=Math.max(0,S.height-B.height)*q,
-    tx=(B.left-S.left-lx)*q,ty=(B.top-S.top)*q+(dy||0)*Math.max(0,p),rr=rad+(30-rad)*Math.max(0,Math.min(1,p)),cp='inset(0px '+r.toFixed(1)+'px '+bt.toFixed(1)+'px '+l.toFixed(1)+'px round '+rr.toFixed(1)+'px)';
-  b.style.transform='translate('+tx.toFixed(1)+'px,'+ty.toFixed(1)+'px)';b.style.clipPath=cp;b.style.webkitClipPath=cp;
-  b.style.opacity=Math.max(0,Math.min(1,p/.16)).toFixed(3);b.style.setProperty('--mo',Math.max(0,Math.min(1,(p-.35)/.4)).toFixed(3));
-  if(bd)bd.style.opacity=Math.max(0,Math.min(1,p)).toFixed(3)}
-function shClr(b){b.classList.remove('mo');b.style.transform=b.style.clipPath=b.style.webkitClipPath=b.style.opacity='';b.style.removeProperty('--mo')}
-function shGrow(b){var f=shFrom;shFrom=null;if(!f||!glOn()||performance.now()-f.t>700)return false;
-  shOrig={key:f.key,rad:f.rad};var S=b.getBoundingClientRect();b.classList.add('mo');
-  shAnim=fxRun(function(t){shPose(b,null,f.r,S,t>=.7?1:sprP(t,.42,.78),f.rad);return t<.7},function(){shClr(b)},.7);return true}
-function shShrink(){var b=sheet.querySelector('.sb'),o=shOrig;shOrig=null;if(!b||!o||!glOn())return false;
-  var to=app.querySelector(o.key),B=to&&to.getBoundingClientRect();if(!B||B.width<4||B.bottom<0||B.top>innerHeight)return false;
+    tx=(B.left-S.left-lx)*q,ty=(B.top-S.top)*q+(dy||0)*Math.max(0,p),rr=rad+(30-rad)*Math.max(0,Math.min(1,p)),c=function(v){return +Math.max(0,Math.min(1,v)).toFixed(3)};
+  return {b:{transform:'translate('+tx.toFixed(1)+'px,'+ty.toFixed(1)+'px)',clipPath:'inset(0px '+r.toFixed(1)+'px '+bt.toFixed(1)+'px '+l.toFixed(1)+'px round '+rr.toFixed(1)+'px)',opacity:c(p/.16)},
+    i:{opacity:c((p-.35)/.4)},d:{opacity:c(p)}}}
+/* 照彈簧取樣成 37 張關鍵影格，面板、字、暗幕（關的時候）一起跑。回傳動畫陣列；瀏覽器不支援就回 null，照舊 */
+function shPlay(b,B,S,rad,dy,close){var D=close?500:600,N=36,kb=[],ki=[],kd=[],inn=b.firstChild,bd=sheet.querySelector('.bd'),as=[];
+  for(var k=0;k<=N;k++){var t=k/N*D/1000,p=close?(k===N?0:1-sprP(t,.36,.86)):(k===N?1:sprP(t,.42,.78)),v=shAt(B,S,p,rad,dy);
+    v.b.offset=v.i.offset=v.d.offset=k/N;kb.push(v.b);ki.push(v.i);kd.push(v.d)}
+  var o={duration:D,easing:'linear',fill:close?'forwards':'none'};
+  try{as.push(b.animate(kb,o));if(inn)as.push(inn.animate(ki,o));if(close&&bd)as.push(bd.animate(kd,o))}catch(e){as.forEach(function(a){a.cancel()});return null}
+  return as}
+function shGrow(b){var f=shFrom;shFrom=null;if(!f||!glOn()||!b.animate||performance.now()-f.t>700)return false;
+  var as=shPlay(b,f.r,b.getBoundingClientRect(),f.rad,0,false);if(!as)return false;shOrig={key:f.key,rad:f.rad};
+  var h={stop:function(){as.forEach(function(a){a.cancel()});if(shAnim===h)shAnim=null}};as[0].onfinish=function(){if(shAnim===h)shAnim=null};shAnim=h;return true}
+/* 縮回去時後面的頁面正從 0.94 倍放大回來：按鈕的終點用「放大完」的位置（#app 的 transform-origin 是 50% 30%） */
+function unlockRect(el){var r=el.getBoundingClientRect(),m=/matrix\(([^,]+)/.exec(getComputedStyle(app).transform||''),s=m?parseFloat(m[1]):1;
+  if(!(s>0)||Math.abs(s-1)<1e-3)return r;var ar=app.getBoundingClientRect(),ox=app.offsetWidth*.5,oy=app.offsetHeight*.3,L=ar.left-ox*(1-s),T=ar.top-oy*(1-s);
+  return {left:L+ox+(r.left-L-ox)/s,top:T+oy+(r.top-T-oy)/s,width:r.width/s,height:r.height/s}}
+function shShrink(){var b=sheet.querySelector('.sb'),o=shOrig;shOrig=null;if(!b||!o||!glOn()||!b.animate)return false;
+  var to=app.querySelector(o.key),B=to&&unlockRect(to);if(!B||B.width<4||B.top+B.height<0||B.top>innerHeight)return false;
   var m=/translateY\((-?[\d.]+)px\)/.exec(b.style.transform||''),dy=m?+m[1]:0;b.style.transform='';
-  var S=b.getBoundingClientRect(),bd=sheet.querySelector('.bd');sheet.classList.add('out');b.classList.add('mo');
-  shAnim=fxRun(function(t){if(to.isConnected)B=to.getBoundingClientRect();shPose(b,bd,B,S,t>=.55?0:1-sprP(t,.36,.86),o.rad,dy);return t<.55},
-    function(){sheet.hidden=true;sheet.className='';shClr(b);if(bd)bd.style.opacity=''},.55);return true}
+  var as=shPlay(b,B,b.getBoundingClientRect(),o.rad,dy,true);if(!as)return false;sheet.classList.add('out');
+  var done=false,tm,h={stop:function(){if(done)return;done=true;clearTimeout(tm);sheet.hidden=true;sheet.className='';as.forEach(function(a){a.cancel()});if(shAnim===h)shAnim=null}};
+  as[0].onfinish=h.stop;tm=setTimeout(h.stop,900);shAnim=h;return true}
 function drawSheet(){var c=sheetHtml();if(shAnim){var a=shAnim;shAnim=null;a.stop()}
   if(!c){var open=!sheet.hidden&&!sheet.classList.contains('out');document.body.classList.remove('lock');if(open&&sheet.className!=='full'&&shShrink())return;
     sheet.hidden=true;sheet.className='';shOrig=null;return}
   var full=sh.t==='desk';sheet.className=full?'full':'';
   var keep=sheet.querySelector('.sb'),top=keep?keep.scrollTop:0;
-  sheet.innerHTML=full?c:'<div class="bd" data-close="1"></div><div class="sb" role="dialog" aria-modal="true"><div class="grab" data-close="1"></div>'+c+'</div>';
+  sheet.innerHTML=full?c:'<div class="bd" data-close="1"></div><div class="sb" role="dialog" aria-modal="true"><div class="sbi"><div class="grab" data-close="1"></div>'+c+'</div></div>';
   var was=sheet.hidden;sheet.hidden=false;document.body.classList.add('lock');
   var b=sheet.querySelector('.sb');if(b){if(was){if(!shGrow(b))b.classList.add('in')}else b.scrollTop=top}else shFrom=null}
 
