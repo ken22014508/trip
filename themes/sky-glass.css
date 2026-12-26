@@ -1,0 +1,156 @@
+/* 主題：液態玻璃。大小、位置照工坊的 SPEC.md；顏色只在玻璃打不開（或還沒打開）時用到。
+   玻璃打開時 body 有 .sg-on，字和底色都變透明，由最底下那張畫布畫。規則一律用 body.th-sky-glass 開頭 */
+body.th-sky-glass{--field:rgba(255,255,255,.30);--dent:rgba(12,42,82,.30);--ink:#0c2a52;--soft:#38557d;--plate:rgba(255,255,255,.80);--thin:rgba(255,255,255,.55);--ln:rgba(12,42,82,.22);--main:#0c4a8f;--on:#fff;--solid:#dbe8f3;--air:#fff;--sgsky:linear-gradient(#1d62b4,#86bfe8 62%,#d9ecf5 70%,#2f7fa3 70%,#0d4768);
+  --sf:"PingFang TC","Hiragino Sans","Noto Sans TC","Noto Sans CJK TC","Yu Gothic Medium","Yu Gothic","Microsoft JhengHei",sans-serif;--num:var(--sf);--tab:76px;font-family:var(--sf);font-weight:500;color:var(--ink);background:#0b1626!important}
+body.th-sky-glass.sgw1,body.th-sky-glass.sgn{--field:rgba(6,14,28,.38);--dent:rgba(0,0,0,.5);--ink:#e8f2fd;--soft:#a9c0da;--plate:rgba(20,36,58,.88);--thin:rgba(16,30,50,.6);--ln:rgba(200,225,255,.24);--main:#bfe2ff;--on:#0b2036;--solid:#16283f;--sgsky:linear-gradient(#0a1424,#16263c 65%,#33394a 70%,#0b1a2b 70%,#060d18)}
+body.th-sky-glass.sgw2{--field:rgba(40,26,58,.34);--dent:rgba(20,8,34,.45);--ink:#fff3ea;--soft:#dcc6cf;--plate:rgba(66,52,84,.84);--thin:rgba(66,52,84,.68);--ln:rgba(255,226,205,.26);--main:#ffd9b8;--on:#3c2440;--solid:#4a3c5e;--sgsky:linear-gradient(#3c4679,#a07a9d 50%,#f0b08c 69%,#4a4a72 70%,#262a4c)}
+.sg-box{position:fixed;top:0;bottom:0;left:50%;width:min(100vw,520px);transform:translateX(-50%);z-index:0;pointer-events:none;overflow:hidden;background:var(--sgsky)}
+.sg-c{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .5s}:is(.sg-pre,.sg-on) .sg-c{opacity:1}
+/* 玻璃在後面淡入的那半秒：網頁的字和底色同時淡出 */
+body.sg-pre :is(#app,#tabs,#sheet:not(.full)),body.sg-pre :is(#app,#tabs,#sheet) :not([data-raw],[data-raw] *){color:transparent!important;background-color:transparent!important;border-color:transparent!important;box-shadow:none!important;text-shadow:none!important;transition:color .45s,background-color .45s,border-color .45s,box-shadow .45s!important}
+body.sg-pre .dial svg{opacity:0;transition:opacity .45s}
+/* 玻璃打開：網頁自己的字和底色都看不見，但還在（點、捲、選字、讀螢幕都照舊） */
+body.sg-on :is(#app,#tabs,#sheet:not(.full)),body.sg-on :is(#app,#tabs,#sheet) :not([data-raw],[data-raw] *){color:transparent!important;background:none!important;border-color:transparent!important;box-shadow:none!important;text-shadow:none!important;text-decoration-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+body.sg-on :is(#app,#tabs,#sheet) :not([data-raw],[data-raw] *)::before,body.sg-on :is(#app,#tabs,#sheet) :not([data-raw],[data-raw] *)::after{visibility:hidden!important}
+body.sg-on :is(#app,#tabs,#sheet) :focus-visible{outline:2px solid #fff;outline-offset:3px}
+body.th-sky-glass #sheet:not(.full),body.th-sky-glass #sheet:not(.full) *{-webkit-tap-highlight-color:transparent}
+/* app 原本的動畫會把真的元件縮放、位移，玻璃是硬的，不跟著 */
+body.th-sky-glass :is(#app,#tabs,#sheet) :is(button,a,.pb,.rb,.opt,.gb):active{transform:none}
+body.th-sky-glass :is(.ripl,.rip){display:none!important}
+body.th-sky-glass :is(.stage,.linemap,.dial,.dot,.alert) *,body.th-sky-glass :is(.dial,.dot,.stop,.lab,.strip){animation:none!important}
+html:has(body.th-sky-glass)::view-transition-group(*),html:has(body.th-sky-glass)::view-transition-old(*),html:has(body.th-sky-glass)::view-transition-new(*){animation:none!important}
+html:has(body.th-sky-glass)::view-transition-old(*){display:none}
+
+/* ---- 共用 ---- */
+body.th-sky-glass #app{padding-left:14px;padding-right:14px;padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 34px);scrollbar-width:none;color:var(--ink)}body.th-sky-glass #app::-webkit-scrollbar{display:none}
+body.th-sky-glass .sg-page{position:relative;font-size:17px;line-height:1.5}
+body.th-sky-glass :is(b,h2,.st,.t,.amt,.gb,.pb,.opt,.chip,.mini,button,small){font-weight:500}
+body.th-sky-glass :is(#app,#sheet) svg[viewBox="0 0 24 24"]{width:20px;height:20px;color:inherit}
+body.th-sky-glass :is(#app,#sheet) button>svg:last-child:not(:only-child):not(:first-child){width:16px;height:16px;opacity:1}
+body.th-sky-glass .hd{align-items:flex-end;gap:10px;min-height:0;margin:0 0 10px;padding:0 6px}
+body.th-sky-glass .hd div{gap:2px}body.th-sky-glass .hd .sg-h{font-size:44px;line-height:1.16;letter-spacing:1px;text-wrap:balance;word-break:auto-phrase;line-break:strict;overflow-wrap:anywhere}
+body.th-sky-glass .hd span,body.th-sky-glass .stage .hd span{font-size:17px;line-height:1.4;color:var(--air)!important}body.th-sky-glass .hd .sg-h{color:var(--air)}
+body.th-sky-glass .back{margin:0 2px 4px 0;width:46px;height:46px;border-radius:50%;background:var(--plate);color:var(--ink)}
+body.th-sky-glass .ib{width:44px;height:44px;border-radius:50%;background:var(--plate);color:var(--ink);font-size:20px;margin-bottom:4px}body.th-sky-glass .ib.sm{width:38px;height:38px;margin:0;background:var(--thin)}
+body.th-sky-glass h2{font-size:17px;line-height:1.5;color:var(--air);margin:18px 8px 6px}body.th-sky-glass h2 .sub{font-size:15px;color:var(--air)}
+body.th-sky-glass .sub{font-size:15px;line-height:1.5;color:var(--soft)}
+body.th-sky-glass .sg-page>p.sub,body.th-sky-glass .gapp{background:var(--plate);border-radius:22px;padding:11px 18px;margin:0 0 14px;color:var(--ink);font-size:15px;line-height:1.55;text-align:left}
+body.th-sky-glass :is(.panel,.menu,.ticket,.calc,.geoask){background:var(--plate);border-radius:30px;margin:0 0 14px;color:var(--ink);overflow:visible}
+body.th-sky-glass .panel{padding:16px 18px}
+.sg-hr{position:absolute;left:4px;right:4px;top:0;height:1px;background:var(--ln);pointer-events:none}
+body.th-sky-glass :is(.menu button,.rowb,.item,.todo,.mrow,.mi,.rtl,.stop){position:relative;border:0!important}
+body.th-sky-glass :is(.gb,.gb2,.opt,.pb,.pb.wide){display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;height:auto;border-radius:27px;padding:6px 18px;font-size:18px;letter-spacing:.5px;background:var(--plate);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ln);text-align:center;line-height:1.35;overflow:visible;max-width:none}
+body.th-sky-glass :is(.pb,.gb.pri,.leave){background:var(--main)!important;color:var(--on)!important;font-size:20px;letter-spacing:1px}
+body.th-sky-glass :is(.pb,.gb,.gb2,.opt)::after{display:none}
+body.th-sky-glass .mini{height:42px;border-radius:21px;padding:0 16px;font-size:16px;background:var(--thin);color:var(--ink);flex:none;box-shadow:inset 0 0 0 1.5px var(--ln)}
+body.th-sky-glass .two{gap:12px;margin:0 0 14px}
+body.th-sky-glass .chips{gap:8px}body.th-sky-glass .chip{min-width:62px;min-height:44px;border-radius:22px;padding:4px 16px;font-size:17px;background:var(--thin);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ln)}body.th-sky-glass .chip.on{background:var(--main);color:var(--on)}
+body.th-sky-glass .lbl{font-size:15px;color:var(--soft);margin:12px 2px 6px}
+body.th-sky-glass :is(input[type=text],input[type=number],input[type=time],input[type=password],textarea,select){color:var(--ink);background:var(--thin);border:0;border-radius:20px;padding:11px 16px;font-size:17px;min-height:46px;caret-color:var(--ink)}
+body.th-sky-glass textarea{border-radius:22px;line-height:1.55;min-height:120px}body.th-sky-glass textarea.mono{font:13px/1.5 ui-monospace,monospace}
+body.th-sky-glass :is(input,textarea)::placeholder{color:var(--soft);opacity:1}
+body.sg-on :is(input,textarea,select)[data-raw]{background:var(--field)!important;box-shadow:inset 0 1.5px 4px var(--dent),inset 0 0 0 1.5px var(--ln)!important}body.sg-on :is(.calc,.todo) input[data-raw]{background:none!important;box-shadow:none!important}
+body.sg-on .sg-page>:is(textarea,input)[data-raw]{background:var(--plate)!important}
+body.th-sky-glass:not(.sg-on) :is(#tabs,#sheet:not(.full) .sb){background:var(--solid)!important}
+
+/* ---- 現在 ---- */
+body.th-sky-glass .stage{color:var(--ink);min-height:0!important;align-items:stretch}
+body.th-sky-glass .stage .wxb{height:44px;border-radius:22px;padding:0 14px;gap:6px;background:var(--plate)!important;color:var(--ink);margin-bottom:2px}body.th-sky-glass .wxb b{font-size:18px}body.th-sky-glass .wxb i{font-size:14px;color:inherit!important}
+body.th-sky-glass .pvrow{display:flex;gap:8px;margin:0 0 6px}body.th-sky-glass .pv{position:relative;height:42px;border-radius:21px;margin:0;padding:0 16px;gap:12px;font-size:15px;background:var(--plate)!important;color:var(--ink)!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.th-sky-glass .pv b{font-size:17px;color:inherit!important;min-width:46px}body.th-sky-glass .pv span{flex:none}
+body.th-sky-glass .pvw{flex:none;height:42px;border-radius:21px;padding:0 16px;font-size:15px;background:var(--plate);color:var(--ink)}
+body.th-sky-glass .pv input[type=range]{opacity:0;height:40px;margin:0;cursor:pointer;z-index:1}
+.sg-pv{position:absolute;left:100px;right:80px;top:50%;height:2px;margin-top:-1px;background:var(--ln);pointer-events:none}.sg-pv i{position:absolute;top:50%;width:21px;height:21px;margin:-10.5px;border-radius:50%;background:var(--main)}
+body.th-sky-glass .bind{display:flex;width:100%;justify-content:flex-start;align-items:center;gap:8px;margin:0;padding:4px 2px;font-size:17px;line-height:1.4;color:var(--ink)!important;background:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:16px;text-align:left}
+body.th-sky-glass .bind svg{flex:none;width:18px;height:18px}
+body.th-sky-glass .locl{padding:2px 8px;font-size:16px;color:var(--air)!important;min-height:32px;margin-bottom:2px}body.th-sky-glass .locl span{flex:0 1 auto}body.th-sky-glass .locl .fk{font-style:normal;font-size:14px}
+body.th-sky-glass .dial{--d:clamp(232px,calc(100svh - 548px),312px);width:var(--d);margin:4px auto 14px;flex:none}
+body.th-sky-glass.lab .dial{--d:clamp(232px,calc(100svh - 588px),312px)}
+body.th-sky-glass .dial .trk{stroke:var(--thin);stroke-width:14}body.th-sky-glass .dial .arc{stroke:var(--lv,#22b88f);stroke-width:14}body.th-sky-glass .stage.tight{--lv:#e0a80c}body.th-sky-glass .stage.late{--lv:#d6321f}body.th-sky-glass .dial svg[data-raw]{width:100%;height:100%}body.sg-on .dial svg{opacity:0}
+body.th-sky-glass .dial .in{gap:0;color:var(--air)}body.th-sky-glass .dial .lab{font-size:calc(var(--d)*.066);line-height:1.4;color:inherit;letter-spacing:1px}
+body.th-sky-glass .dial .big{font-size:calc(var(--d)*.315);line-height:1.12;font-weight:500;color:inherit}body.th-sky-glass .dial .roll{display:none}
+body.th-sky-glass .dial .sr{position:static;width:auto;height:auto;clip-path:none;overflow:visible;font-size:inherit;display:block;white-space:nowrap}
+body.th-sky-glass .dial .txt{display:block;font-size:min(calc(var(--d)*.25),calc(var(--d)*.74/var(--n,3)));line-height:1.4;font-weight:500}
+body.th-sky-glass .dial .rem{font-size:calc(var(--d)*.077);line-height:1.4;color:inherit;letter-spacing:.5px;max-width:80%;text-align:center}
+body.th-sky-glass .dial .rem[data-g]{font-size:17px;height:36px;line-height:36px;border-radius:18px;padding:0 16px;background-color:var(--plate);color:var(--ink);max-width:78%;white-space:nowrap}body.th-sky-glass .dial .rem[data-g=crack]{padding-right:32px}body.th-sky-glass .dial .rem[data-g=tank]{line-height:30px}
+/* 三種警告：很緊＝板子裡剩一層水、趕不上＝破了、去不了＝只剩框 */
+body.th-sky-glass .sg-info{background:var(--plate);border-radius:26px;padding:9px 18px;margin:0 0 12px}
+body.th-sky-glass .sg-info .ref{margin:0;padding:3px 2px;font-size:15px;line-height:1.5;color:var(--ink);text-align:left;opacity:1}body.th-sky-glass .sg-info .ref.due{font-size:17px}body.th-sky-glass .sg-info .ref svg{width:17px;height:17px;vertical-align:-3px;margin-right:4px}
+body.th-sky-glass .sg-info.sg-warn{padding-top:12px;padding-bottom:34px}body.th-sky-glass .sg-info .bind{min-height:36px;padding:2px}body.th-sky-glass .sg-info .bind svg:last-child{margin-left:auto}
+body.th-sky-glass .sg-warn{display:grid!important;grid-template-columns:96px 1fr;align-items:center;justify-items:start;gap:0;width:100%;min-height:92px;border-radius:26px;padding:8px 18px 16px 20px;margin:0 0 12px;background:var(--plate);box-sizing:border-box;text-align:left;color:var(--ink);white-space:normal;font-size:17px}
+body.th-sky-glass .sg-warn .sg-w{font-size:28px;line-height:1.3;letter-spacing:1px;color:inherit;white-space:nowrap}body.th-sky-glass .sg-warn .sg-t{display:block;width:100%;min-width:0}
+body.th-sky-glass .sg-warn.alert b:not(.sg-w){display:block;font-size:21px;line-height:1.35;text-wrap:balance;word-break:auto-phrase;line-break:strict}body.th-sky-glass .sg-warn .why{display:block;font-size:15px;line-height:1.5;color:var(--soft)!important}
+body.th-sky-glass .alert{margin:12px 0 14px}body.th-sky-glass .sg-warn.alert[data-g=crack]{grid-template-columns:106px 1fr;padding:12px 82px 12px 20px;min-height:104px}body.th-sky-glass .sg-warn.sg-gap{grid-template-columns:1fr;padding:16px 22px}body.th-sky-glass .sg-gap .lab{font-size:17px;color:inherit}body.th-sky-glass .sg-gap b{font-size:24px!important}
+body.th-sky-glass .ref.lost{padding-bottom:10px;min-height:76px}.sg-n{display:block;font-size:21px;line-height:1.35}
+body.th-sky-glass [data-g=tank]{background:linear-gradient(transparent 74%,#f2b705 74%),var(--plate)}
+body.th-sky-glass [data-g=crack]{background:linear-gradient(38deg,transparent 48.6%,#d6321f 49.4% 50.6%,transparent 51.4%) right 0 top 0/78px 46px no-repeat,linear-gradient(118deg,transparent 48.4%,#d6321f 49.2% 50.8%,transparent 51.6%) right 6px top 0/52px 40px no-repeat,var(--plate)}
+body.th-sky-glass [data-g=frame]{background:var(--thin);box-shadow:inset 0 0 0 2px var(--ink)}
+body.th-sky-glass .opts{gap:12px;margin:0 0 14px}
+body.th-sky-glass .acts{gap:12px;margin:0 0 14px}body.th-sky-glass .acts>*{flex:1;margin:0;height:58px;border-radius:29px;justify-content:center;font-size:20px;padding:0 14px}body.th-sky-glass .acts .leave{flex:0 1 210px;letter-spacing:2px}body.th-sky-glass .acts .pb{flex:1.5}
+body.th-sky-glass .ref.back{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--plate);border-radius:26px;padding:8px 8px 8px 20px;margin:0 0 14px;font-size:17px;color:var(--ink)}
+body.th-sky-glass .geoask{padding:16px 18px;text-align:left}body.th-sky-glass .geoask p{margin:0 0 10px;font-size:15px}
+body.th-sky-glass .strip{margin:0 0 14px;padding:12px 18px 8px;border-radius:30px;background:var(--plate);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;overflow:visible}
+body.th-sky-glass .strip .sh{justify-content:flex-start;gap:10px;font-size:17px;color:var(--soft);text-align:left;align-items:baseline}body.th-sky-glass .strip .sh span{flex:none}body.th-sky-glass .strip .sh b{flex:1;max-width:none;font-size:24px;line-height:1.35;color:var(--ink);white-space:normal;overflow:visible;text-wrap:balance;word-break:auto-phrase}body.th-sky-glass .strip .sh i{font-size:21px;color:var(--ink)}
+body.th-sky-glass .lw{position:relative;height:108px;margin-top:2px;touch-action:none}body.th-sky-glass .sg-solo .lw{height:70px}body.th-sky-glass .sg-solo .sg-line{margin-top:-32px}body.th-sky-glass .lw.off{touch-action:auto}body.th-sky-glass .lline{position:absolute;inset:0;width:100%;height:108px;opacity:0}
+.sg-line{position:absolute;inset:0;pointer-events:none}.sg-wire{position:absolute;left:0;right:0;top:52px;height:2px;background:var(--ln)}
+.sg-bd{position:absolute;top:53px;width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--main)}.sg-bd[data-off]{margin-top:4px;background:none;box-shadow:inset 0 0 0 2px #d6321f}
+.sg-tk{position:absolute;top:43px;width:7px;height:20px;margin-left:-3.5px;border-radius:3.5px;background:var(--soft)}
+.sg-lb{position:absolute;font-size:14px;line-height:19px;text-align:center;white-space:nowrap;color:var(--ink)}.sg-lb span{display:block}.sg-lb.up{bottom:68px}.sg-lb.down{top:67px}
+body.th-sky-glass .me{position:absolute;top:53px!important;width:23px!important;height:23px!important;margin:-11.5px!important;transform:none!important;border-radius:50%;background:var(--main)!important;border:0;box-shadow:none;animation:none!important}body.th-sky-glass .me-l{display:none!important}body.th-sky-glass .sg-solo .me{top:21px!important}
+body.th-sky-glass .askbar{height:56px;min-height:56px;margin:0 0 12px;border-radius:28px;padding:0 20px;font-size:18px;background:var(--plate);color:var(--ink);-webkit-backdrop-filter:none;backdrop-filter:none}body.th-sky-glass .askbar .cnt{font-style:normal;font-size:17px;background:none;color:inherit}
+body.th-sky-glass .bar2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}body.th-sky-glass .bar2 .askbar{padding:0 16px;gap:8px;font-size:17px;min-width:0}
+
+/* ---- 分頁列 ---- */
+body.th-sky-glass #tabs{left:max(14px,calc(50vw - 246px));right:max(14px,calc(50vw - 246px));bottom:calc(14px + env(safe-area-inset-bottom));height:62px;padding:0;border:0;border-radius:31px;background:var(--plate);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--ln)}
+body.th-sky-glass #tabs button{flex:1;max-width:none;height:62px;font-size:17px;color:var(--ink)!important;font-weight:500;touch-action:pan-y;position:relative;z-index:1;-webkit-mask:none!important;mask:none!important}body.th-sky-glass #tabs button svg{display:none}
+body.th-sky-glass #tabs .ind{display:block;top:0;left:0;width:33.3333%;height:62px;margin:0;background:none;transform:translateX(calc(var(--ti,0)*100%));clip-path:none}
+body.th-sky-glass #tabs .ind{box-sizing:border-box;border:5px solid transparent;border-radius:31px;background:var(--main);background-clip:padding-box;opacity:.25}body.th-sky-glass #tabs .ind::after,body.th-sky-glass #tabs .lz{display:none!important}
+@media (prefers-reduced-motion:no-preference){body.th-sky-glass #tabs .ind{transition:transform .32s cubic-bezier(.3,.9,.3,1)}}
+
+/* ---- 行程 ---- */
+body.th-sky-glass .days{margin:0 -14px 12px;padding:0 14px;gap:10px}body.th-sky-glass .days button{min-width:112px;border-radius:26px;padding:8px 20px;background:var(--plate);color:var(--ink);line-height:1.35}body.th-sky-glass .days b{font-size:19px}body.th-sky-glass .days span{font-size:15px;color:inherit;opacity:1}body.th-sky-glass .days .on{background:var(--main);color:var(--on)}
+body.th-sky-glass .sg-page>.pvrow{margin-bottom:12px}
+body.th-sky-glass .lmp{padding:6px 14px 6px 12px}body.th-sky-glass .linemap{position:relative;margin:0}body.th-sky-glass :not(.lmp)>.linemap{background:var(--plate);border-radius:30px;padding:6px 14px 6px 12px;margin:0 0 14px}
+body.th-sky-glass .lmp{position:relative}
+body.th-sky-glass .stop{grid-template-columns:52px 28px 1fr;min-height:76px;padding:9px 0;column-gap:4px;color:var(--ink);align-items:center;opacity:1}
+body.th-sky-glass .stop .tcol{font-size:17px;padding:0;text-align:right;color:inherit}body.th-sky-glass .stop .tcol b,body.th-sky-glass .stop .tcol .hard{color:inherit;font-weight:500}body.th-sky-glass .stop .tcol svg{color:inherit;width:20px;height:20px}
+body.th-sky-glass .stop .rail{align-self:center;height:28px}body.th-sky-glass .stop .rail::before{display:none}
+body.th-sky-glass .stop .dot,body.th-sky-glass .stop.core .dot{left:50%;top:50%;width:14px;height:14px;margin:-7px;border:0;box-shadow:none;background:var(--main)}body.th-sky-glass .stop.next .dot{left:50%;width:21px;height:21px;margin:-10.5px;border:0;background:var(--main)}body.th-sky-glass .stop.skip .dot{transform:translate(3px,22px);background:none;box-shadow:inset 0 0 0 1.5px var(--soft)}
+body.th-sky-glass .stop .body{padding:0 0 0 4px;gap:8px;opacity:1!important}body.th-sky-glass .stop .body .bw b,body.th-sky-glass .stop .body>b{font-size:21px;line-height:1.35;font-weight:500!important;white-space:normal;overflow:visible;text-wrap:balance;word-break:auto-phrase;line-break:strict;text-decoration:none}
+body.th-sky-glass .stop .via{font-size:15px;line-height:1.5;color:var(--soft);white-space:normal;overflow:visible}
+body.th-sky-glass .stop .sg-hr{left:88px;right:6px}body.th-sky-glass .stop.done .body b,body.th-sky-glass .stop.done .tcol{color:var(--soft)}
+.sg-rail{position:absolute;left:81px;width:2px;top:44px;bottom:44px;background:var(--ln);pointer-events:none}body.th-sky-glass .lmp .sg-rail{left:81px}
+body.th-sky-glass .tg{height:32px;line-height:32px;border-radius:16px;padding:0 13px;font-size:15px;font-weight:500;background-color:var(--thin);color:var(--ink)}
+
+/* ---- 更多 ---- */
+body.th-sky-glass .tiles{gap:14px;margin:0 0 14px}body.th-sky-glass .tile{min-height:100px;border-radius:30px;padding:16px 20px;background:var(--plate);color:var(--ink);gap:12px}body.th-sky-glass .tile svg,body.th-sky-glass .tile.sos svg{width:28px;height:28px;color:inherit}body.th-sky-glass .tile b,body.th-sky-glass .tile.sos b{font-size:21px;color:inherit}
+body.th-sky-glass .tonight{border:0;border-radius:30px;padding:14px 20px;margin:0 0 14px;background:var(--plate);color:var(--ink)}body.th-sky-glass .tonight span{font-size:15px;color:var(--soft)}body.th-sky-glass .tonight b{font-size:21px;line-height:1.35}body.th-sky-glass .tonight i{font-size:17px;color:inherit;gap:6px}
+body.th-sky-glass .menu{padding:4px 16px}body.th-sky-glass .menu button{min-height:62px;padding:8px 4px;font-size:19px;line-height:1.35;gap:10px}body.th-sky-glass .menu svg{color:inherit}body.th-sky-glass .menu button>span small{font-size:15px;line-height:1.5;color:var(--soft)}
+body.th-sky-glass .ver{margin:0;text-align:center}body.th-sky-glass .verb{font-size:15px;color:var(--air);padding:8px 14px}
+body.th-sky-glass .ticket{transform:none!important;padding:6px 4px}body.th-sky-glass .ticket::before,body.th-sky-glass .ticket::after{display:none}body.th-sky-glass .ticket .main{padding:10px 8px 12px 18px}body.th-sky-glass .ticket .stub{border:0;padding:10px 14px}body.th-sky-glass .ticket .stub .rb{width:50px;height:50px;border-radius:25px;background:var(--thin);color:var(--ink)}
+body.th-sky-glass .ticket .k,body.th-sky-glass .ticket .d{font-size:15px;color:var(--soft)}body.th-sky-glass .ticket .t{font-size:21px;line-height:1.35}body.th-sky-glass .ticket .code{font-size:28px;letter-spacing:.03em}
+body.th-sky-glass .calc{padding:14px 22px;align-items:center}body.th-sky-glass .calc input{font-size:52px;min-height:62px;padding:0;background:none;border-radius:0}body.th-sky-glass .calc input::placeholder{color:var(--soft)}body.th-sky-glass .calc .cur{font-size:17px;color:inherit}body.th-sky-glass .calc .eq{font-size:20px;color:inherit}
+body.th-sky-glass .pb.wide{margin-top:16px;width:100%}body.th-sky-glass .item{padding:12px 2px;gap:10px;min-height:62px}body.th-sky-glass .item small{font-size:15px;color:var(--soft)}
+body.th-sky-glass .tel{background:var(--plate);border-radius:28px;min-height:56px;padding:0 22px;margin:0 0 12px;color:var(--ink)}body.th-sky-glass .tel.solo{margin:0 0 14px}body.th-sky-glass .tel b{font-size:21px;color:inherit}body.th-sky-glass .panel .tel{background:var(--thin)}
+body.th-sky-glass .fold{padding:2px 20px}body.th-sky-glass .fh{min-height:60px;font-size:19px}body.th-sky-glass .fh svg{color:inherit}body.th-sky-glass .fold ol,body.th-sky-glass ol{line-height:1.65}
+body.th-sky-glass .todo{min-height:68px;padding:10px 0;opacity:1;gap:14px}body.th-sky-glass .todo small{font-size:15px;color:var(--soft)!important;font-weight:500}body.th-sky-glass .todo input{position:absolute;opacity:0;width:36px;height:36px}.sg-ck{flex:none;width:36px;height:36px;border-radius:18px;line-height:36px;text-align:center;font-style:normal;font-size:20px;background:var(--thin);box-shadow:inset 0 0 0 1.5px var(--ln)}
+body.th-sky-glass .lk{color:var(--ink);background:var(--plate);border-radius:24px;padding:10px 20px;font-size:17px;margin-bottom:14px}
+body.th-sky-glass .stage.guest{margin:0;padding:0;background:none}body.th-sky-glass .stage.guest .alert{grid-template-columns:1fr;padding:16px 22px;margin:4px 0 14px;display:grid!important;text-align:left;background:var(--plate);border-radius:26px}body.th-sky-glass .stage.guest .alert .huge{font-size:72px;line-height:1.1}
+
+/* ---- 底部面板 ---- */
+body.th-sky-glass #sheet:not(.full) .bd{background:rgba(4,12,26,.28)}body.sg-on #sheet:not(.full) .bd{background:none!important}
+body.th-sky-glass #sheet .sb{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-width:504px;border-radius:36px;padding:0;max-height:min(78vh,calc(100% - 90px));background:var(--plate);color:var(--ink);scrollbar-width:none;overscroll-behavior:contain;box-shadow:none}body.th-sky-glass #sheet .sb::-webkit-scrollbar{display:none}
+body.th-sky-glass #sheet .sbi{padding:8px 20px 20px}body.th-sky-glass #sheet .grab{margin:4px auto 10px;height:16px;width:80px;background:linear-gradient(var(--ln),var(--ln)) center/44px 5px no-repeat}
+body.th-sky-glass #sheet:not(.full){font-size:17px;line-height:1.6}body.th-sky-glass #sheet .st{font-size:28px;line-height:1.3;font-weight:500;margin:0 2px 8px;text-wrap:balance;word-break:auto-phrase;line-break:strict}body.th-sky-glass #sheet .ty{font-size:15px;color:var(--soft);margin:0 2px}body.th-sky-glass #sheet .lt{font-size:17px;font-weight:500;color:#b3200f;margin:0 2px}
+body.th-sky-glass #sheet .grid{gap:12px;margin-top:16px}body.th-sky-glass #sheet .gb{background:var(--thin);font-size:18px}body.th-sky-glass #sheet .gb.pri{background:var(--main);color:var(--on);font-size:20px}
+body.th-sky-glass #sheet .menu{background:none;padding:0;margin:6px 0 0}body.th-sky-glass #sheet .rowb{min-height:64px;padding:9px 2px;color:var(--ink)}body.th-sky-glass #sheet .rowb b{font-size:19px;line-height:1.4;color:inherit;white-space:normal;overflow:visible}body.th-sky-glass #sheet .rowb span{font-size:15px;line-height:1.5;color:var(--soft)}
+body.th-sky-glass #sheet .stepper{background:none;padding:6px 0;margin-top:8px}body.th-sky-glass #sheet .stepper span{font-size:17px;color:inherit}body.th-sky-glass #sheet .stepper b{font-size:21px;min-width:70px}body.th-sky-glass #sheet .stepper .ib{margin:0;background:var(--thin)}
+body.th-sky-glass #sheet .mi p{font-size:17px;line-height:1.65;color:inherit}body.th-sky-glass #sheet .mi b{font-size:19px}
+@media (prefers-reduced-motion:no-preference){body.th-sky-glass #sheet .sb.in{animation:sgup .42s cubic-bezier(.2,.9,.3,1)}@keyframes sgup{from{transform:translateY(110%)}}}
+body.th-sky-glass #sheet .rmap{position:relative}body.th-sky-glass #sheet .rmap .k::before,body.th-sky-glass #sheet .rmap .k::after{display:none!important}body.th-sky-glass #sheet .rmap .sg-rail{left:67px}
+body.th-sky-glass #sheet .rmap .r.n .k i{left:3px;top:4px;width:14px;height:14px;border:0;background:var(--main);box-shadow:none}body.th-sky-glass #sheet .rmap .r.n.at .k i{left:0;top:1px;width:20px;height:20px}
+body.th-sky-glass #sheet .rmap .t small{font-size:14px}
+body.th-sky-glass #sheet .th{position:relative}body.th-sky-glass #sheet .th.on{padding-right:44px!important}.sg-now{position:absolute;right:8px;top:50%;margin-top:-11px;width:22px;height:22px}.sg-now svg{width:22px;height:22px}
+body.th-sky-glass #sheet .rowb b{word-break:auto-phrase;text-wrap:balance}
+body.th-sky-glass.sg-on #app .sg-under{opacity:0!important}
+@media (max-width:374px){body.th-sky-glass .stop{grid-template-columns:48px 24px 1fr}body.th-sky-glass .stop .tcol{font-size:16px}body.th-sky-glass .stop .body .bw b{font-size:19px}body.th-sky-glass .lmp .sg-rail,.sg-rail{left:75px}body.th-sky-glass .stop .sg-hr{left:80px}body.th-sky-glass .sg-warn{grid-template-columns:86px 1fr;padding-left:16px;padding-right:14px}body.th-sky-glass .sg-warn .sg-w{font-size:26px}body.th-sky-glass .bar2 .askbar{padding:0 12px;font-size:16px}body.th-sky-glass .askbar{font-size:17px}body.th-sky-glass .panel{padding:14px 16px}}

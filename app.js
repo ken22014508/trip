@@ -336,10 +336,10 @@ var DWX=[['','實際'],['clear','晴'],['cloud','多雲'],['rain','雨'],['snow'
 var DWXV={clear:{cc:5,pr:0,code:0,ws:6,c:22,p:0},cloud:{cc:80,pr:0,code:3,ws:14,c:19,p:20},rain:{cc:96,pr:3,code:63,ws:22,c:15,p:90},snow:{cc:92,pr:1.2,code:73,ws:6,c:-1,p:80},fog:{cc:65,pr:0,code:45,ws:2,c:12,p:10},storm:{cc:100,pr:8,code:95,ws:38,c:18,p:95}};
 function pvBar(t0){var dw=S.dwx||'',lab=DWX.filter(function(x){return x[0]===dw})[0][1];
   if(REH&&cur===REH.i)return '<div class="pvrow"><button class="pv reh" data-sub="reh" aria-label="演練中，點這裡結束"><span>演練中</span><b>第 '+(REH.i+1)+' 天　'+fmt(t0)+'</b></button>'
-   +(S.theme==='glass'?'<button class="pvw" data-dwx="1" aria-label="示範天氣：'+lab+'">'+lab+'</button>':'')+'</div>';
+   +(S.theme==='glass'||themeHas('wx')?'<button class="pvw" data-dwx="1" aria-label="示範天氣：'+lab+'">'+lab+'</button>':'')+'</div>';
   if(isLive(cur))return '';
   return '<div class="pvrow"><label class="pv"><span>示範時間</span><input type="range" id="pv" min="0" max="1435" step="5" value="'+t0+'" style="--pvp:'+(t0/14.35).toFixed(1)+'%" aria-label="示範時間"><b id="pvv">'+fmt(t0)+'</b></label>'
-   +(S.theme==='glass'?'<button class="pvw" data-dwx="1" aria-label="示範天氣：'+lab+'">'+lab+'</button>':'')+'</div>'}
+   +(S.theme==='glass'||themeHas('wx')?'<button class="pvw" data-dwx="1" aria-label="示範天氣：'+lab+'">'+lab+'</button>':'')+'</div>'}
 /* 天空要用的天氣：示範模式可以手動選；否則用預報 */
 function skyWx(i,t0){if((!isLive(i)||REH)&&S.dwx)return DWXV[S.dwx];var w=WX[ymd(dayDate(i))];if(!w||!w.h)return null;var h=w.h[Math.floor(t0/60)%24];
   return h?{cc:h.cc==null?(h.w>=3?80:h.w>=1?40:5):h.cc,pr:h.pr||0,code:h.w||0,ws:h.ws||0}:null}
@@ -474,7 +474,9 @@ function vNow(){var m=vmOf(cur),o=say(m),tg=m.tg,body=dial(o.frac,esc(o.dlab||o.
   /* 路線圖（11/28 Ken）：今天接下來還有車要搭才出現，跟注意事項並排（不多佔一行） */
   var mapb=!m.wi&&!wdrag&&(m.kind==='here'||m.kind==='move')&&hasRide(m)?'<button class="askbar mapbar" data-sheet="route">'+ico('map')+'<span>路線圖</span>'+ico('chev')+'</button>':'';
   var bars=mapb&&tipb?'<div class="bar2">'+mapb+tipb+'</div>':mapb+tipb;
+  lastNowVm={m:m,o:o,due:due}; /* 外掛主題的 after() 用：這一次畫的狀態，不用再算一次 vmOf */
   return '<section class="stage one '+o.st+'">'+head(m)+geoAsk()+body+acts+extra+bars+ask+'</section>'}
+var lastNowVm=null;
 /* 怎麼搭（11/28）：資料的 board，接在「在哪裡搭什麼」下面一行 */
 function boardLine(b){return b?'<div class="ref board">'+ico('info')+'<span>'+qwrap(esc(b))+'</span></div>':''}
 /* 人已經在搭車的那一站、期限是比較晚的那班（例如松山站：最晚搭 19:32，但 16:27 就有一班）：寫下一班怎麼搭，不寫最晚那班的 */
@@ -687,7 +689,7 @@ function vMore(){var bk=backBtn();
    +'<div class="tiles">'+tile('wallet','票夾','wallet')+tile('money','錢','money')+tile('group','傳給團員','people')+tile('sos','出事了','sos','sos')+'</div>'
    +(k0&&HOTELS[k0]?'<button class="tonight" data-desk="'+k0+'"><span>今晚住</span><b>'+esc(HOTELS[k0].jp)+'</b><i>給櫃檯看'+ico('chev')+'</i></button>':'')
    +'<div class="menu">'
-   +'<button data-sheet="theme"><span>外觀<small>'+THEMES.filter(function(x){return x[0]===S.theme})[0][1]+'</small></span>'+ico('chev')+'</button>'
+   +'<button data-sheet="theme"><span>外觀<small>'+(THEMES.filter(function(x){return x[0]===S.theme})[0]||THEMES[0])[1]+'</small></span>'+ico('chev')+'</button>'
    +it('prep','出發前')+(mods().length?it('mods','手機上的修改（'+mods().length+'）'):'')+it('askset','問 Claude 設定')+(realIdx()<0||REH?it('reh',REH?'演練中（第 '+(REH.i+1)+' 天）':'演練'):'')+((window.TripLock&&(TripLock.trips||[]).length>1)?it('trips','換行程'):'')+it('data','紀錄和備份')+it('install','裝到主畫面')+'</div>'+'<p class="ver"><button class="verb" data-diag="1">版本 <span id="ver">'+esc(VER)+'</span></button></p>'}
 /* 版本：顯示這台手機現在用的快取版號（sw.js 的 trip-vNN），確認新版有沒有生效 */
 var VER='…';try{caches.keys().then(function(ks){var k=ks.filter(function(x){return /^trip-v\d+$/.test(x)}).sort(function(a,b){return +a.slice(6)-+b.slice(6)}).pop();VER=k?k.replace('trip-',''):'未快取';var e=document.getElementById('ver');if(e)e.textContent=VER})}catch(e){VER='—'}
@@ -868,12 +870,24 @@ function sky(t0){var h=t0/60,a=SKY[0],b=SKY[1];for(var n=0;n<SKY.length-1;n++)if
   var t=(h-a[0])/Math.max(.01,b[0]-a[0]);document.body.style.setProperty('--sky1',mix(a[1],b[1],t));document.body.style.setProperty('--sky2',mix(a[2],b[2],t))}
 /* 外觀：結構不變，換的是一整包（材質、背景、動態） */
 var THEMES=[['glass','天空玻璃','天空跟著當地時間和天氣變，面板是玻璃'],['plain','簡潔','不畫天空和動態，比較省電']];
-if(window.Sky)Sky.init(document.getElementById('fx'),document.getElementById('drops'));
+/* 外掛主題：themes/主題名.js 在 app.js 之前把自己放進 window.TripThemes，這裡併進外觀清單。
+   掛勾：after(ctx) 每次畫完 #app 之後；swap(ctx,fx,oldEl) 取代「走了」的水波換頁，回傳收尾函式；off() 換走時。說明見主題工坊 ui_design/trip/THEME-BRIEF.md */
+var XTH=(window.TripThemes||[]).filter(function(t){return t&&t.id&&t.id!=='glass'&&t.id!=='plain'}),thPrev=null;
+XTH.forEach(function(t){THEMES.push([t.id,t.name||t.id,t.desc||''])});
+function themeObj(){for(var n=0;n<XTH.length;n++)if(XTH[n].id===S.theme)return XTH[n];return null}
+function themeHas(k){var t=themeObj();return !!(t&&t[k])}
+function themeCtx(){var t0=nowMin(cur);return {app:app,sheet:sheet,tab:tab,cur:cur,day:DAYS[cur],now:t0,S:S,calm:calm,drag:!!wdrag,vm:tab==='now'?lastNowVm:null,
+  wx:skyWx(cur,t0),at:skyAt(cur,t0),ll:DAYS[cur].ll,fmt:fmt,hm:hm,rem:rem,dur:dur,esc:esc,render:render}}
+function themeCall(k,a,b){var t=themeObj();if(!t||typeof t[k]!=='function')return;try{return t[k](themeCtx(),a,b)}catch(e){if(window.console)console.error('theme '+t.id+'.'+k,e)}}
+/* 選了天空玻璃才開它的天空：編程式會讓畫面停一兩秒，別的主題用不到 */
+var skyUp=false;function skyInit(){if(skyUp||!window.Sky)return;skyUp=true;Sky.init(document.getElementById('fx'),document.getElementById('drops'))}
 /* 預熱乙案：開 app 1.5 秒後把轉盤的字畫一次到畫面外，第一次「到了／走了」就不會慢一兩格 */
-setTimeout(function(){try{if(!window.Sky||!Sky.warm||fxMode()!=='gl')return;var d=app.querySelector('.dial');if(!d)return;var b=d.getBoundingClientRect();
+setTimeout(function(){try{if(!skyUp||!Sky.warm||fxMode()!=='gl')return;var d=app.querySelector('.dial');if(!d)return;var b=d.getBoundingClientRect();
   Sky.warm(textCanvas(app,{x:b.left-24,y:b.top-24,w:b.width+48,h:b.height+48}))}catch(e){}},1500);
 function skyRender(){var glass=S.theme==='glass'&&!!window.Sky;document.body.classList.toggle('th-glass',glass);var t0=nowMin(cur);
-  if(glass){var D=DAYS[cur];Sky.set({scape:D.scape,lat:D.ll[0],lng:D.ll[1],at:skyAt(cur,t0),wx:skyWx(cur,t0)});Sky.on(true);Sky.poke()}
+  var xt=themeObj();if(thPrev&&thPrev!==xt&&typeof thPrev.off==='function'){try{thPrev.off()}catch(e){}}thPrev=xt;
+  XTH.forEach(function(t){document.body.classList.toggle('th-'+t.id,t===xt)});
+  if(glass){skyInit();var D=DAYS[cur];Sky.set({scape:D.scape,lat:D.ll[0],lng:D.ll[1],at:skyAt(cur,t0),wx:skyWx(cur,t0)});Sky.on(true);Sky.poke()}
   else{if(window.Sky)Sky.on(false);sky(t0)}}
 var planAnim=true,lastTab='',arrFx=null,waveEnd=null,lastJK=null;
 /* D3「到了／走了」：水滴落在手指按的地方（lastPt），從那裡用一圈水波換頁（見下面 waveFx）。
@@ -971,13 +985,19 @@ function render(){
   noRoll=false;
   if(tab!==lastTab){app.scrollTop=0;lastTab=tab}
   /* 水滴和換頁同一刻開始：水波的圈就是新舊兩頁的交界 */
-  if(arrFx){var fx0=arrFx;arrFx=null;fx0.t0=performance.now();if(window.Sky&&Sky.drop)Sky.drop(fx0.x,fx0.y);waveFx(fx0,oldEl)} /* 頁面本身不捲，捲的是 #app；換分頁時回到最上面 */
+  if(arrFx){var fx0=arrFx;arrFx=null;fx0.t0=performance.now();
+    /* 外掛主題有自己的轉場（swap）：交給它，回傳的收尾函式當 waveEnd；沒有就照舊水波 */
+    if(themeHas('swap')){themeCall('after');var xe=null,xd=false,xt=0,xw=function(){if(xd)return;xd=true;clearTimeout(xt);if(waveEnd===xw)waveEnd=null;if(typeof xe==='function')try{xe()}catch(e){}if(oldEl.parentNode)oldEl.remove();document.body.classList.remove('xfade')};
+      /* fx.done()：主題的轉場跑完時自己叫；新的重畫來了會先叫回傳的收尾函式；最多 4 秒一定收掉 */
+      waveEnd=xw;fx0.done=xw;xt=setTimeout(xw,4000);xe=themeCall('swap',fx0,oldEl);if(xd)waveEnd=null}
+    else{if(window.Sky&&Sky.drop)Sky.drop(fx0.x,fx0.y);waveFx(fx0,oldEl)}} /* 頁面本身不捲，捲的是 #app；換分頁時回到最上面 */
   var a=document.getElementById('arc'),rl=document.querySelector('.roll');
   lastBig=rl?rl.dataset.s:'';if(a)lastFrac=+a.dataset.f;
   requestAnimationFrame(function(){requestAnimationFrame(function(){
     if(a)a.setAttribute('stroke-dashoffset',a.dataset.to);
     [].forEach.call(document.querySelectorAll('.dg i'),function(el){el.style.transform='translateY(-'+el.dataset.to+'em)'})})});
   if(tab==='plan'){var lm=document.querySelector('.linemap');if(lm&&planAnim&&!calm){lm.classList.add('draw');[].forEach.call(lm.children,function(el,n){el.style.setProperty('--i',n)})}planAnim=false}
+  if(!themeHas('swap')||!waveEnd)themeCall('after'); /* 外掛主題：畫完 #app 之後裝飾（有 swap 的轉場已經在上面叫過） */
   drawSheet()}
 /* 使用者操作造成的重畫：支援的瀏覽器會有轉場 */
 var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
