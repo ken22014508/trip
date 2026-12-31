@@ -80,10 +80,7 @@ function migrate3(){if(S.v>=3)return;
     S.fix[did]={at:it.place,here:H.id,t:H.t}});
   S.v=3;save()}
 migrate3();
-function applyRt(){Object.keys(S.rt).forEach(function(did){var i=DI(did),D=DAYS[i];if(!D)return;D.legs=D.legs||{};
-  Object.keys(S.rt[did]).forEach(function(lg){var ab=lg.split('>');if(!D.places||!D.places[ab[0]]||!D.places[ab[1]])return;var L=D.legs[lg];if(!L)L=D.legs[lg]={name:'Claude 查到的班次',est:true,partial:true,runs:[]};
-    var have={};L.runs.forEach(function(r){have[r[0]]=1});S.rt[did][lg].forEach(function(r){if(!have[r[0]])L.runs.push(r)});
-    L.runs.sort(function(a,b){return hm(a[0])-hm(b[0])});L.ai=true})})}
+function applyRt(){Object.keys(S.rt).forEach(function(did){var D=DAYS[DI(did)];if(D)TripPlanner.addRuns(D,S.rt[did])})}
 applyRt();
 var PL=DAYS.map(function(d){return TripPlanner.Planner(d)});
 /* D1：進度用每天的 id 記（DK），不再用第幾天；DI 反查那天現在排在第幾天 */

@@ -16,7 +16,9 @@ function Planner(day){
   /* 怎麼搭、路線圖（11/28）：路段的 board（怎麼搭）、stops（中間停的站）、line（路線名）、color（路線顏色）；
      某一班不一樣時寫在那一班的第 4 格 {board,stops,...}，蓋過路段的。沒有就不加 ex */
   function ex(L,R,h){var x=R&&R[3]&&typeof R[3]==='object'?R[3]:{};['board','stops','line','color'].forEach(function(k){var v=x[k]!=null?x[k]:L[k];if(v!=null)(h.ex=h.ex||{})[k]=v});return h}
-  function hop(L,t){
+  /* 走路或 freq 的路段，使用者又套用了 Claude 查到的班次（L.rt，見 addRuns）：兩個都算，選比較早到的；一樣早就照原本的 */
+  function hop(L,t){var h=hop1(L,t),r=L.rt?hop1(L.rt,t):null;return r&&r.arr>=r.dep&&(!h||r.arr<h.arr)?r:h}
+  function hop1(L,t){
     /* 固定間隔的車：freq:{first,last,every,ride}（首班、末班、幾分鐘一班、車程） */
     if(L.freq){var F=L.freq,f0=hm(F.first),f1=hm(F.last),d=t<=f0?f0:f0+Math.ceil((t-f0)/F.every)*F.every;if(d>f1)return null;
       return ex(L,null,{dep:d,arr:d+F.ride,how:L.name||'車',wait:d-t,last:d+F.every>f1,est:!!L.est,freq:1})}
@@ -25,6 +27,7 @@ function Planner(day){
     return null}
   /* 正在搭的那一班（路線圖用，11/28）：a→b、現在已經在車上，找發車時間 ≤ now 的最後一班 */
   function onboard(a,b,now){var e=(EDGES[a]||[]).filter(function(x){return x.to===b})[0],L=e&&e.L,h=null;if(!L)return null;
+    if(L.rt)for(var j=L.rt.runs.length-1;j>=0;j--){var R=L.rt.runs[j];if(hm(R[0])<=now&&hm(R[1])>now)return {dep:hm(R[0]),arr:hm(R[1]),how:R[2],est:true,fixed:false,from:a,to:b}}
     if(L.runs){for(var i=L.runs.length-1;i>=0&&!h;i--){var d=hm(L.runs[i][0]);if(d<=now)h=ex(L,L.runs[i],{dep:d,arr:hm(L.runs[i][1]),how:L.runs[i][2],est:!!L.est,fixed:!!L.fixed})}}
     else if(L.freq){var F=L.freq,f0=hm(F.first),d0=f0+Math.floor(Math.max(0,now-f0)/F.every)*F.every;h=ex(L,null,{dep:d0,arr:d0+F.ride,how:L.name||'車',est:!!L.est,freq:1})}
     else h=ex(L,null,{dep:now,arr:now+L.walk,how:(L.name?L.name+' 約 ':'走路 ')+L.walk+' 分',est:!!L.est,walk:1});
@@ -299,5 +302,15 @@ function prepare(DAYS,SW,sw){function shown(x){if(!x||!x.show)return true;var p=
       else if(L.show&&!shown(L))delete D.legs[k]});
     Object.keys(D.legs).forEach(function(k){var L=D.legs[k],p=k.split('>'),r=p[1]+'>'+p[0];if((L.walk!=null||L.freq)&&!L.oneway&&!D.legs[r])D.legs[r]=L})});
   return DAYS}
-return {Planner:Planner,state:state,hm:hm,fmt:fmt,prepare:prepare,judge:judge,askBack:askBack,dist:dist}})();
+/* 把 Claude 查到、使用者按過「套用」的班次（rt：{'起>終':[[發車,到達,說明]]}）併進這天的路段。
+   原本有 runs：加進去。沒有路段：新建一段。只有走路或 freq：原本的留著，班次另外放在 L.rt，由 hop() 選早到的
+   （12/31：以前直接用 L.runs，走路的路段沒有 runs，app 一打開就當掉）。
+   走路、freq 的去程和回程是同一個物件（prepare 補的），要先複製再加，不然回程也會多出去程的班次 */
+function addRuns(D,rt){D.legs=D.legs||{};
+  Object.keys(rt||{}).forEach(function(lg){var ab=lg.split('>');if(!D.places||!D.places[ab[0]]||!D.places[ab[1]])return;
+    var nw=function(){return {name:'Claude 查到的班次',est:true,partial:true,runs:[]}},L=D.legs[lg];
+    if(!L)L=D.legs[lg]=nw();else if(!L.runs){L=D.legs[lg]=Object.assign({},L);L=L.rt=nw()}
+    var have={};L.runs.forEach(function(r){have[r[0]]=1});rt[lg].forEach(function(r){if(!have[r[0]])L.runs.push(r)});
+    L.runs.sort(function(a,b){return hm(a[0])-hm(b[0])});L.ai=true})}
+return {Planner:Planner,addRuns:addRuns,state:state,hm:hm,fmt:fmt,prepare:prepare,judge:judge,askBack:askBack,dist:dist}})();
 if(typeof module!=='undefined')module.exports=TripPlanner;
