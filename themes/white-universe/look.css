@@ -1,0 +1,71 @@
+/* 白宇宙的網頁部分：顏色、字的大小、每種元件的大小和簡單版的樣子。
+   畫面效果開著時（html 有 wu-on），字和元件的樣子都由底下那張紙畫，網頁自己的只留位置；關掉就直接露出這裡的樣子。 */
+:root{--paper:#efece5;--paper-2:#f6f3ec;--ink:#191714;--ink-2:#4d4840;--ink-3:#6d665b;--line:#b9b1a2;--gold:#d8a13a;--white:#fbf8f1;--tab:64px;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Hiragino Sans",system-ui,sans-serif}
+html{background:var(--paper);color:var(--ink);font:400 16px/1.55 var(--sans);-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{margin:0}
+.wu-paper{position:fixed;top:0;left:0;z-index:-1;opacity:0;pointer-events:none}
+.wu-tall{position:fixed;top:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none}
+.wu-paper.on{opacity:1} html:not(.wu-on) .wu-paper{display:none}
+.wu{max-width:var(--wu-col,620px);margin:0 auto;padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 28px);touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent}
+:where(.wu) :where(button,a){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:is(.wu,[data-over]) :focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px} [data-over=tabs] :focus-visible{outline-offset:-5px} [data-g=bar]:focus-within:has(:focus-visible){outline:2px solid var(--ink);outline-offset:1px;border-radius:6px}
+html{scroll-padding:12px 0 calc(var(--tab) + env(safe-area-inset-bottom) + 14px)} html.wu-lock{overflow:hidden}
+:where(.wu,[data-over]){line-break:strict}
+:where(.wu,[data-over]) :where(h1,h2,h3,p){margin:0;font-weight:inherit;font-size:inherit}
+:where(.wu,[data-over]) :where(svg){width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* 簡單版：同樣的意思，用網頁自己畫得出來的方法 */
+[data-ink]{line-height:1.12}
+[data-ink=num]{font-weight:300;letter-spacing:0;font-variant-numeric:tabular-nums}
+[data-ink=big]{font-weight:700} [data-ink=small]{font-weight:500}
+[data-g=card]{background:var(--paper-2);border-radius:7px;box-shadow:inset 1px 1px 2px #0002,inset -1px -1px 0 #fff}
+[data-g=slab]{background:#12110f;color:var(--white)}
+[data-g=pri]{background:#12110f;color:var(--white);border-radius:26px 14px 18px 26px}
+[data-g=pri].is-down,[data-g=pri]:active{background:#000;box-shadow:0 0 0 3px #0003}
+[data-g=pri]:disabled{background:repeating-linear-gradient(2deg,#1917144d 0 1px,transparent 1px 4px);color:var(--ink-2)}
+[data-g=sec],[data-g=chip],[data-g=ring]{box-shadow:inset 0 0 0 1.6px var(--ink);border-radius:24px}
+[data-g=sec].is-down,[data-g=sec]:active,[data-g=chip]:active{background:#00000022}
+[data-g=sec]:disabled,[data-g=chip]:disabled,[data-g=ring]:disabled{box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-3)}
+[data-g=ring]{border-radius:50%;box-shadow:inset 0 0 0 4px var(--ink)} [data-g=ring].is-down,[data-g=ring]:not(:disabled):active{background:#0003}
+[data-g=chip][aria-pressed=true],[data-g=chip][aria-selected=true],[data-g=chip][aria-checked=true],[data-g=day][aria-pressed=true],[data-g=day][aria-selected=true]{background:#12110f;color:var(--white)}
+[data-g=day]{border-radius:7px;box-shadow:inset 1px 1px 2px #0003}
+[data-g=late]{background:#12110f;color:var(--white);border-radius:4px 8px 5px 4px}
+[data-g=tight],[data-g=me]{background:radial-gradient(circle,#000 0 34%,var(--gold) 35% 41%,transparent 42%)}
+[data-g=fold]{background:linear-gradient(105deg,var(--paper-2) 0 68%,#0003 68.4%,#ddd5c5 69% 100%);box-shadow:0 1px 3px #0003}
+[data-g=field]{background:var(--paper-2);border-bottom:1.5px solid var(--ink);border-radius:5px 5px 0 0}
+[data-g=sw]{border-radius:15px;box-shadow:inset 0 0 0 1.6px var(--ink);position:relative}
+[data-g=sw]::after{content:"";position:absolute;top:5px;left:5px;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.6px var(--ink)}
+[data-g=sw][aria-checked=true]{background:#12110f} [data-g=sw][aria-checked=true]::after{left:25px;background:#000;box-shadow:0 0 0 1.5px var(--gold)}
+[data-g=rule]{background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat} [data-g=rule][data-kind=bold]{background:linear-gradient(var(--ink),var(--ink)) center/100% 2px no-repeat} .line[data-g=rule]{background:linear-gradient(var(--ink),var(--ink)) center/2px 100% no-repeat}
+[data-g=dot]{border-radius:50%;background:var(--ink)} [data-g=dot][data-kind=fix]{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--gold)} [data-g=dot][data-kind=now]{background:#000;box-shadow:0 0 0 2px var(--gold)} [data-g=dot][data-kind=done]{background:var(--line)} [data-g=dot][data-kind=opt]{background:var(--paper);box-shadow:inset 0 0 0 1.6px var(--ink)} [data-g=dot][data-kind=skip]{background:linear-gradient(-45deg,transparent 46%,var(--ink-3) 47% 55%,transparent 56%),var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
+[data-g=sw][aria-disabled=true],:disabled>[data-g=sw],[data-g=field]:has(:disabled),[data-g=bar]:has(:disabled){opacity:.45}
+[data-g=shard]{background:var(--paper-2);border-radius:3px;box-shadow:0 1px 2px #0004,0 3px 7px #0002} [data-g=shard][data-kind~=day][aria-pressed=true],[data-g=shard]:is([data-kind~=gone],[data-kind~=ink]){background:#12110f;color:var(--white)} [data-g=shard][data-kind~=now]{box-shadow:inset 0 0 0 2px var(--gold),0 4px 12px #0004} [data-g=shard]:is([data-kind~=done],[data-kind~=skip]){background:#e3ded2} [data-g=shard][data-kind~=right]{background:#ddd5c5;transform:rotate(1deg)} [data-over=tabs] [data-g=shard]{background:none;box-shadow:none}
+.wu-on [data-g=shard]{transform:none} [data-g=hole][data-kind=well]{background:radial-gradient(circle at 50% 59%,#050505 0 38px,var(--gold) 39px 41px,transparent 42px)}
+[data-g=grip]{background:var(--line);border-radius:2px} [data-g=here]{background:var(--ink);border-radius:2px}
+[data-g=hole]{border-radius:50%;touch-action:none;background:radial-gradient(circle,#050505 0 46%,var(--gold) 46.8% 48.4%,#2a2723 49.5%,#2a272388 56%,#2a272300 70%)}
+[data-g=hole][data-near="1"]{transform:scale(1.28)} .wu-on [data-g=hole]{transform:none}
+[data-g=drop],[data-g=tiny]{border-radius:50%;touch-action:none}
+
+/* 上層的紙 */
+[data-over]{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:where([data-over]) :where(button,a){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:pointer;touch-action:manipulation}
+[data-over=tabs]{position:fixed;left:0;right:0;bottom:0;z-index:5;max-width:var(--wu-col,620px);margin:0 auto;height:calc(var(--tab) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:flex;background:var(--paper-2);box-shadow:0 -1px 5px #0002}
+[data-over=sheet]{position:fixed;left:0;right:0;bottom:0;z-index:20;max-width:var(--wu-col,620px);margin:0 auto;max-height:82vh;max-height:82dvh;display:flex;flex-direction:column;background:var(--paper-2);box-shadow:0 -4px 24px #0004;border-radius:4px 4px 0 0}
+[data-over=toast]{position:fixed;left:18px;right:18px;bottom:calc(var(--tab) + env(safe-area-inset-bottom) - 5px);z-index:30;max-width:calc(var(--wu-col,620px) - 36px);margin:0 auto;background:var(--paper-2);box-shadow:2px 5px 14px #0004}
+[hidden]{display:none!important}
+.wu-veil{position:fixed;inset:0;z-index:19;background:#0006}
+
+/* 效果開著：網頁只留位置 */
+.wu-on [data-g],.wu-on [data-over],.wu-on .wu-veil{background:none!important;box-shadow:none!important;border-color:transparent!important;-webkit-tap-highlight-color:transparent}
+.wu-on [data-g=sw]::after{display:none}
+.wu-on .wu,.wu-on [data-over]{-webkit-text-fill-color:transparent}
+.wu-on :is(.wu,[data-over]) :is(s,del,.struck){text-decoration-color:transparent}
+.wu-on :is(.wu,[data-over]) svg *{stroke-opacity:0;fill-opacity:0}
+/* 輸入框的字平常由紙那邊印（read.js 的 typed），打字的時候才露出網頁自己的 */
+.wu-on :is(input,textarea,select){-webkit-text-fill-color:transparent;background:transparent;mix-blend-mode:multiply} .wu-on :is(input,textarea,select):focus{-webkit-text-fill-color:var(--ink)}
+.wu-on :is(input,textarea):not(:focus)::placeholder{-webkit-text-fill-color:transparent!important;color:transparent!important}
+.wu-go .wu :is(input,textarea,select){opacity:0!important}
+.wu-on ::selection{background:#d8a13a55}
+/* 換上去的那半秒：紙先在底下出來，網頁自己的字和顏色慢慢退掉 */
+.wu-in .wu,.wu-in [data-over]{transition:-webkit-text-fill-color .3s} .wu-in :is(.wu,[data-over]) svg *{transition:stroke-opacity .3s,fill-opacity .3s} .wu-in :is([data-g],[data-over]){transition:background-color .3s,-webkit-text-fill-color .3s}

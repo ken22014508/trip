@@ -1001,7 +1001,7 @@ function render(){
   drawSheet()}
 /* 使用者操作造成的重畫：支援的瀏覽器會有轉場 */
 var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
-function paint(){if(arrFx){render();return}if(document.startViewTransition&&!calm&&sheet.hidden&&!sh){try{document.startViewTransition(render);return}catch(e){}}render()}
+function paint(){if(arrFx){render();return}if(document.startViewTransition&&!calm&&sheet.hidden&&!sh&&!themeHas('own')){try{document.startViewTransition(render);return}catch(e){}}render()}
 function copyFrom(id){var el=document.getElementById(id),m=document.getElementById('cpm');if(!el)return;
   function ok(){if(m)m.textContent='已複製'}function manual(){el.hidden=false;el.focus();el.select();if(m)m.textContent='已選取，長按複製'}
   try{navigator.clipboard.writeText(el.value).then(ok,manual)}catch(e){manual()}}
