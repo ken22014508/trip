@@ -42,6 +42,9 @@ html{scroll-padding:12px 0 calc(var(--tab) + env(safe-area-inset-bottom) + 14px)
 [data-g=sw][aria-disabled=true],:disabled>[data-g=sw],[data-g=field]:has(:disabled),[data-g=bar]:has(:disabled){opacity:.45}
 [data-g=shard]{background:var(--paper-2);border-radius:3px;box-shadow:0 1px 2px #0004,0 3px 7px #0002} [data-g=shard][data-kind~=day][aria-pressed=true],[data-g=shard]:is([data-kind~=gone],[data-kind~=ink]){background:#12110f;color:var(--white)} [data-g=shard][data-kind~=now]{box-shadow:inset 0 0 0 2px var(--gold),0 4px 12px #0004} [data-g=shard]:is([data-kind~=done],[data-kind~=skip]){background:#e3ded2} [data-g=shard][data-kind~=right]{background:#ddd5c5;transform:rotate(1deg)} [data-over=tabs] [data-g=shard]{background:none;box-shadow:none}
 .wu-on [data-g=shard]{transform:none} [data-g=hole][data-kind=well]{background:radial-gradient(circle at 50% 59%,#050505 0 38px,var(--gold) 39px 41px,transparent 42px)}
+/* 摺紙：一格一格，中間一道摺痕。浮起來的那一格（lift）now 是現在、ink 是黑的、gone 是翻黑掉下去的 */
+[data-fold]{box-shadow:inset 0 -1px 0 var(--line)} [data-fold~=tight]{box-shadow:inset 0 2px 0 var(--ink)} [data-fold~=lost]{background:linear-gradient(98deg,transparent 73%,var(--ink) 73.2% 74%,#ddd5c5 74.2%)} [data-g=lift]{background:var(--paper-2);border-radius:2px;box-shadow:0 0 0 5px #12110f} [data-g=lift][data-kind~=now]{box-shadow:0 0 0 5px #12110f,inset 2px 0 0 var(--gold)} [data-g=lift]:is([data-kind~=ink],[data-kind~=gone]){background:#12110f;color:var(--white)}
+button[data-fold]:active,a[data-fold]:active{background-color:#0000000f}
 [data-g=grip]{background:var(--line);border-radius:2px} [data-g=here]{background:var(--ink);border-radius:2px}
 [data-g=hole]{border-radius:50%;touch-action:none;background:radial-gradient(circle,#050505 0 46%,var(--gold) 46.8% 48.4%,#2a2723 49.5%,#2a272388 56%,#2a272300 70%)}
 [data-g=hole][data-near="1"]{transform:scale(1.28)} .wu-on [data-g=hole]{transform:none}
@@ -57,7 +60,7 @@ html{scroll-padding:12px 0 calc(var(--tab) + env(safe-area-inset-bottom) + 14px)
 .wu-veil{position:fixed;inset:0;z-index:19;background:#0006}
 
 /* 效果開著：網頁只留位置 */
-.wu-on [data-g],.wu-on [data-over],.wu-on .wu-veil{background:none!important;box-shadow:none!important;border-color:transparent!important;-webkit-tap-highlight-color:transparent}
+.wu-on :is([data-g],[data-fold],[data-over],.wu-veil){background:none!important;box-shadow:none!important;border-color:transparent!important;-webkit-tap-highlight-color:transparent}
 .wu-on [data-g=sw]::after{display:none}
 .wu-on .wu,.wu-on [data-over]{-webkit-text-fill-color:transparent}
 .wu-on :is(.wu,[data-over]) :is(s,del,.struck){text-decoration-color:transparent}
@@ -65,6 +68,7 @@ html{scroll-padding:12px 0 calc(var(--tab) + env(safe-area-inset-bottom) + 14px)
 /* 輸入框的字平常由紙那邊印（read.js 的 typed），打字的時候才露出網頁自己的 */
 .wu-on :is(input,textarea,select){-webkit-text-fill-color:transparent;background:transparent;mix-blend-mode:multiply} .wu-on :is(input,textarea,select):focus{-webkit-text-fill-color:var(--ink)}
 .wu-on :is(input,textarea):not(:focus)::placeholder{-webkit-text-fill-color:transparent!important;color:transparent!important}
+.wu-on [data-g=field] :focus-visible{outline:0} .wu-on [data-g=field]:focus-within{box-shadow:inset 0 -3px 0 -.5px var(--ink)!important}      /* 正在打字的那一格：底線變粗 */
 .wu-go .wu :is(input,textarea,select){opacity:0!important}
 .wu-on ::selection{background:#d8a13a55}
 /* 換上去的那半秒：紙先在底下出來，網頁自己的字和顏色慢慢退掉 */

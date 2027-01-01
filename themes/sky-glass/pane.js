@@ -200,7 +200,7 @@ SG.makePane = G => {
   // 一次畫很多個小方塊。L 是每個欄位幾個數
   const inst = (name, data, n, L) => { if (!n) return; let v = vaos[name]; if (!v) { v = vaos[name] = { a: gl.createVertexArray(), b: gl.createBuffer() }; gl.bindVertexArray(v.a); gl.bindBuffer(gl.ARRAY_BUFFER, v.b); const st = L.reduce((a, b) => a + b, 0) * 4; let o = 0; L.forEach((c, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, c, gl.FLOAT, false, st, o); gl.vertexAttribDivisor(i, 1); o += c * 4; }); }
     gl.bindVertexArray(v.a); gl.bindBuffer(gl.ARRAY_BUFFER, v.b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); gl.bindVertexArray(G.vao); };
-  const T = { ms: {} }; let W = G.W, H = 0, M = null, frost = null, job = null, fresh = true, acc = 0, st = { w: 0, fog: 0, ice: 0 };
+  const T = { ms: {} }; let W = G.W, H = 0, M = null, frost = null, job = null, fresh = true, acc = 0, calmT = 0, st = { w: 0, fog: 0, ice: 0 };
   /* 霧珠的圖 */
   let dew = null, mist = null; const makeDew = (ms = 1e9) => { const t0 = performance.now(); mist ||= condense(9); let q; do { q = mist.next(); } while (!q.done && performance.now() - t0 < ms); if (!q.done) return; const a = q.value; mist = null; dew = G.target(DT * DQ, DT * DQ, { ifmt: gl.RGBA8, wrap: gl.REPEAT, mip: 1 }); G.use(P.dew, dew); gl.clearColor(.5, .5, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); inst('dew', a, a.length / 4, [4]); G.mips(dew); T.dewN = a.length / 4; T.ms.dew = performance.now() - t0; };
   /* 霜的圖：分很多小段算，算完才畫 */
@@ -210,11 +210,11 @@ SG.makePane = G => {
     G.use(P.ice, raw, { uPx: px }); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); inst('ice', o.s.subarray(0, o.n * 9), o.n, [4, 4, 1]); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); G.mips(raw);
     G.free(frost); frost = G.target(w, h, { ifmt: gl.RGBA8, mip: 1 }); G.pass(P.bake, frost, { uRaw: { tex: raw.t }, uPx: px }); G.mips(frost); G.free(raw); const v = vaos.ice; gl.deleteBuffer(v.b); gl.deleteVertexArray(v.a); delete vaos.ice; T.ms.ice = job.ms; T.iceN = o.n; T.iceT = o.t; job = null; };
   const size = () => { if (H === G.H && W === G.W) return; W = G.W; H = G.H; if (M) { G.free(M.r); G.free(M.w); } M = G.pair(W, Math.round(H)); T.M = M.r; fresh = true; startFrost(); };
-  const remember = () => { G.pass(P.mem, M.w, { uNew: 1, uM: { tex: G.blank.t }, uFr: { tex: G.blank.t } }); M.swap(); fresh = false; };
+  const remember = () => { G.pass(P.mem, M.w, { uNew: 1, uM: { tex: G.blank.t }, uFr: { tex: G.blank.t } }); M.swap(); fresh = false; calmT = 999; };
 
   /* 這一格要在玻璃上擦掉的線 */
   let marks = []; const mark = (x0, y0, x1, y1, w0, w1, soft, rag, r, g, b, a = 0) => marks.push(x0, y0, x1, y1, w0, w1, soft, rag, r, g, b, a);
-  const press = () => { if (!marks.length) return; G.use(P.st, M.r); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); inst('st', new Float32Array(marks), marks.length / 12, [4, 4, 4]); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); marks = []; };
+  const press = () => { if (!marks.length) return; calmT = 0; G.use(P.st, M.r); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); inst('st', new Float32Array(marks), marks.length / 12, [4, 4, 4]); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); marks = []; };
 
   /* ---------- 水珠 ---------- */
   let seq = 0; T.drops = [];
@@ -290,25 +290,32 @@ SG.makePane = G => {
   const spill = (x, y, end) => { if (x == null) return; const r = clamp(4.2 + swept * .008, 4.4, 6.6); swept = 0; T.drop(x + (rn() - .5) * 14, y + (T.wp || 11.5) + 1 + rn() * 1.5, r, { rain: 1, run: 1, hold: .15 + .5 * rn(), irr: .05 }); if (end && rn() < .7) T.drop(x + (rn() - .5) * 20, y + (T.wp || 11.5) + .5 + rn() * 2, 2 + 1.6 * rn(), { rain: 1 }); };
 
   /* ---------- 對外 ---------- */
-  T.step = (dt, s) => { dt = Math.min(dt, .05); st = s; size(); if (fresh) remember(); if (!dew) { if (s.fog > 0) makeDew(); else if (s.spare && !job) makeDew(3); } if (s.ice > 0) tend(1e9); else if (s.spare) tend(3);
+  T.step = (dt, s) => { dt = Math.min(dt, .07); st = s; size(); if (fresh) remember(); if (!dew) { if (s.fog > 0) makeDew(); else if (s.spare && !job) makeDew(3); } if (s.ice > 0) tend(1e9); else if (s.spare) tend(3);
     const mode = s.w === 2 && s.ice > .2 ? 2 : s.w === 1 && s.fog > .2 ? 1 : 0; finger(dt, s, mode); simulate(dt, mode, s.still); press();
-    acc += dt; if (acc >= STEP) { const d = Math.min(acc, .1); acc = 0; G.pass(P.mem, M.w, { uNew: 0, uM: { tex: M.r.t }, uFr: { tex: (frost || G.blank).t }, uD: [d, s.fog, s.ice, 0] }); M.swap(); } };
+    acc += dt; calmT += dt; if (acc >= STEP && calmT > 180) acc = 0; /* 沒有人擦過，或早就長回來了：每一點都不會再變，不用算 */ else if (acc >= STEP) { const d = Math.min(acc, .1); acc = 0; G.pass(P.mem, M.w, { uNew: 0, uM: { tex: M.r.t }, uFr: { tex: (frost || G.blank).t }, uD: [d, s.fog, s.ice, 0] }); M.swap(); } };
   Object.defineProperty(T, 'M', { get: () => { size(); return M.r; }, set() { }, configurable: true });
   T.uniforms = () => ({ uPM: { tex: M.r.t }, uPD: { tex: (dew || G.blank).t }, uPF: { tex: (frost || G.blank).t }, uPB: { tex: (base || G.blank).t }, uPn: [dew ? st.fog : 0, frost ? st.ice : 0, 0, 0] });
   // 天空更新過就重算一次霧底
   let base = null; T.base = V => { const fog = dew && st.fog > .002, ice = frost && st.ice > .002; if (!fog && !ice) return; const h = Math.round(G.H / 2); if (!base || base.h !== h) { G.free(base); base = G.target(196, h); } G.pass(P.base, base, { uV: { tex: V.t }, uFog: fog ? 1 : 0 }); };
+  // 隔 ms 毫秒畫一次的話，有沒有哪一顆會跳超過 0.8 點（這時候每一格都要畫，不然會一頓一頓）
+  T.lively = ms => T.drops.some(d => d.r > 0 && !d.hang && (d.node || d.to || d.run && Math.abs(d.vy) * ms > 800));
+  // 跟上次畫的時候比，哪幾顆動過，回傳那幾塊 [左, 上, 右, 下]。all：整張剛畫過，只要記下來
+  let seen = new Map();
+  T.moved = all => { const R = [], was = seen; seen = new Map(); for (const d of T.drops) { if (!(d.r > .3)) continue; const p = was.get(d); if (p && !all && Math.abs(p[0] - d.x) + Math.abs(p[1] - d.y) < .04 && Math.abs(p[2] - d.r) < .03 && Math.abs(p[3] - d.str) < .02) { seen.set(d, p); was.delete(d); continue; }
+      const m = d.r * 2.1 + 1, l = d.r * 2.1 * (d.str + 1), x = d.x - (d.dx ?? 0) * l, y = d.y - (d.dy ?? 1) * l, q = [d.x, d.y, d.r, d.str, [Math.min(x, d.x) - m, Math.min(y, d.y) - m, Math.max(x, d.x) + m, Math.max(y, d.y) + m]]; seen.set(d, q); if (!all) R.push(q[4]); }
+    if (!all) for (const p of was.values()) R.push(p[4]); return R; };
   T.drawDrops = F => { const D = T.drops; if (!D.length) return; const a = new Float32Array(D.length * 8); let n = 0; for (const d of D) { if (!(d.r > .3)) continue; const o = n * 8; a[o] = d.x; a[o + 1] = d.y; a[o + 2] = d.r; a[o + 3] = d.node ? Math.min(1, .977 * d.node.ds / d.r) : 1; a[o + 4] = d.dx ?? 0; a[o + 5] = d.dy ?? 1; a[o + 6] = d.str; a[o + 7] = Math.floor(d.s) + Math.min(d.r < 4 ? .045 + .012 * d.r : .13, d.irr * .8); n++; }
     G.use(P.dr, F); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE); inst('dr', a.subarray(0, n * 8), n, [4, 4]); gl.disable(gl.BLEND); };
   T.clear = () => { T.drops = []; marks = []; streak = pool = null; size(); remember(); };
   // 換到雨夜：先讓雨下過一陣子，留下雨滴和流過、又起了一半霧的水痕
-  const storm = function* () { for (let i = 0; i < 95; i++) drip(rn() * W, rn() * H, .6 + 3.9 * rn() ** 3); yield; const keep = []; const N = 9; for (let k = 0; k < N; k++) { const d = T.drop((k + .15 + .7 * rn()) / N * W, H * (-.05 + .55 * rn() * rn()), 5 + 1.6 * rn(), { rain: 1, run: 1 }); const end = H * (.25 + .8 * rn()), m0 = marks.length; let g = 0; while (d.r > 0 && d.y < Math.max(end, d.y0 ?? 0) && g++ < 900) { simulate(1 / 30, 1, 1); if (!T.drops.includes(d)) break; }
-      const n = (marks.length - m0) / 12, old = .55 + .45 * rn(); for (let i = 0; i < n; i++) { const o = m0 + i * 12, y = i / Math.max(1, n - 1); const k = mix(.10, 1, y ** .8) * old; marks[o + 8] = .42 * k; marks[o + 9] = .10 * y * old; marks[o + 10] = k; } if (k < N - 1 && d.r > 0) { d.run = 0; d.vx = d.vy = d.str = 0; d.r = Math.min(d.r, 2.2 + 1.6 * rn()); } yield; } };
-  // 一口氣算完要四、五十毫秒，換頁中間會頓一下。所以換頁前半段就先在旁邊一份一份算（共 10 份），到中間直接換上去
-  let pot = null; T.brew = (n = 99) => { size(); if (!pot || pot.H !== H) pot = { H, d: [], m: [], n: 0, g: storm() }; const d0 = T.drops, m0 = marks; T.drops = pot.d; marks = pot.m; while (!pot.done && pot.n < n) { pot.n++; pot.done = pot.g.next().done; } pot.d = T.drops; pot.m = marks; T.drops = d0; marks = m0; };
+  const storm = function* () { for (let i = 0; i < 95; i++) { drip(rn() * W, rn() * H, .6 + 3.9 * rn() ** 3); if (i % 30 === 29) yield 0; } yield 0; const keep = []; const N = 9; for (let k = 0; k < N; k++) { const d = T.drop((k + .15 + .7 * rn()) / N * W, H * (-.05 + .55 * rn() * rn()), 5 + 1.6 * rn(), { rain: 1, run: 1 }), y0 = d.y; const end = H * (.25 + .8 * rn()), m0 = marks.length; let g = 0; while (d.r > 0 && d.y < Math.max(end, d.y0 ?? 0) && g++ < 900) { simulate(1 / 30, 1, 1); if (!T.drops.includes(d)) break; if (g % 12 === 0) yield (k + clamp((d.y - y0) / Math.max(1, end - y0))) / N; }
+      const n = (marks.length - m0) / 12, old = .55 + .45 * rn(); for (let i = 0; i < n; i++) { const o = m0 + i * 12, y = i / Math.max(1, n - 1); const k = mix(.10, 1, y ** .8) * old; marks[o + 8] = .42 * k; marks[o + 9] = .10 * y * old; marks[o + 10] = k; } if (k < N - 1 && d.r > 0) { d.run = 0; d.vx = d.vy = d.str = 0; d.r = Math.min(d.r, 2.2 + 1.6 * rn()); } yield (k + 1) / N; } };
+  // 一口氣算完要四、五十毫秒，換頁中間會頓一下。所以換頁前半段就先在旁邊一點一點算（to＝這一刻要算到幾成），到中間直接換上去
+  let pot = null; T.brew = (to = 9) => { size(); if (!pot || pot.H !== H) pot = { H, d: [], m: [], at: 0, g: storm() }; const d0 = T.drops, m0 = marks; T.drops = pot.d; marks = pot.m; while (!pot.done && pot.at < to) { const q = pot.g.next(); pot.done = q.done; pot.at = q.value ?? 9; } pot.d = T.drops; pot.m = marks; T.drops = d0; marks = m0; };
   T.wet = () => { size(); remember(); T.brew(); T.drops = pot.d; marks = pot.m; pot = null; press(); };
   // 換到這種天氣要用的先做一小段。都好了回傳 true
   T.has = w => w === 1 ? !!dew : w === 2 ? !!frost && !job : true;
-  T.prep = w => { size(); if (w === 1) { if (!dew) { makeDew(4); return false; } if (!pot || !pot.done) { T.brew((pot ? pot.n : 0) + 1); return false; } } if (w === 2 && job) { tend(4); return false; } return true; };
+  T.prep = w => { size(); if (w === 1) { if (!dew) { makeDew(4); return false; } if (!pot || !pot.done) { T.brew((pot ? pot.at : 0) + .08); return false; } } if (w === 2 && job) { tend(4); return false; } return true; };
   T.reset = () => { size(); if (fresh) remember(); if (!dew) makeDew(); tend(1e9); };
   size(); return T;
 };

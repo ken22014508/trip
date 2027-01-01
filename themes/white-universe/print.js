@@ -3,7 +3,7 @@
 // 字很多、頁面很長也只印看得到的附近一段，捲到外面才重印。
 import { fbo, rnd, clamp, ss } from './kit.js';
 import { nz } from './brush.js';
-const TALL = 4096, cv = document.createElement('canvas'), c = cv.getContext('2d', { alpha: false });
+const TALL = 6144, cv = document.createElement('canvas'), c = cv.getContext('2d', { alpha: false });
 const ink = (a, g = 0, b = 0) => `rgb(${clamp(a, 0, 1) * 255},${clamp(g, 0, 1) * 255},${clamp(b, 0, 1) * 255})`;
 const put = 'lighten', cut = 'source-over';        // put：每種墨各疊各的；cut：把墨刮掉，露出紙
 
@@ -54,6 +54,8 @@ const THING = {
   rule: q => q.w >= q.h ? hair(seg(q.x, q.y + q.h / 2, q.x + q.w, q.y + q.h / 2), q.kind === 'bold' ? 2.4 : 1, q.kind === 'bold' ? .9 : .42, q.seed, { tail: .25 }) : hair(seg(q.x + q.w / 2, q.y, q.x + q.w / 2, q.y + q.h), q.kind === 'pale' ? 1.3 : 2.6, q.kind === 'pale' ? .30 : .92, q.seed, { head: 1, tail: 1 }),
   // 站的點：now 現在這站（小黑洞）、fix 要準時（一圈金）、done 走過了、skip 不去了、opt 可去可不去、其他是一般的站
   dot: q => { const x = q.x + q.w / 2, y = q.y + q.h / 2, r = q.w / 2; wipe(x, y, r + 1.5); if (q.kind === 'now') pit(x, y, r * .60, .5); else if (q.kind === 'fix') { disc(x, y, r + 1.2, ink(0, 1)); wipe(x, y, r - 1.7); disc(x, y, r - 3.4, ink(1, 0, .9)); } else if (q.kind === 'done') { disc(x, y, r * .5, ink(.42)); } else if (q.kind === 'skip' || q.kind === 'opt') hair(arc(x, y, r - 1.6, .1, q.kind === 'skip' ? .72 : .96), 1.5, q.kind === 'skip' ? .45 : .85, q.seed); else disc(x, y, r - 1.6, ink(1, 0, .9)); },
+  // 凹下去的一格的邊：輸入框只描底線，沒勾的格子描一圈
+  edge: q => { const { x, y, w, h } = q, a = q.off ? .3 : .85, L = (n, a0, b0, a1, b1) => hair(seg(a0, b0, a1, b1), 1.5, a, q.seed + n); L(1, x + 1, y + h - 1.5, x + w - 1, y + h - 2); if (q.kind !== 'low') { L(2, x + 1, y + 1, x + w - 1, y + 1.5); L(3, x + 1, y + 1, x + 1.3, y + h - 1); L(4, x + w - 1.5, y + 1, x + w - 1, y + h - 1); } },
   strike: q => hair(seg(q.x - 4, q.y + q.h * .56, q.x + q.w + 5, q.y + q.h * .48), 1.9, .8, q.seed, { tail: .2 }),
   // 去不了：一條紙，右邊那一段摺過來蓋住，看到的是紙的背面
   fold: q => { const { x, y, w, h } = q, f = +q.v || 92, d = Math.min(h * .55, 26), a = x + w - f, S = (p, col) => { c.fillStyle = col; c.beginPath(); p.forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); c.fill(); }; c.globalCompositeOperation = put; plate(x, y, w - d * .5, h, 2, 1.1);
@@ -76,12 +78,13 @@ export class Print {
   constructor(kit) { this.kit = kit; this.t = null; this.top = 0; this.high = 0; this.list = []; this.none = fbo(kit.gl, 'rgba8', 1, 1).t; }
   get tex() { return this.t?.t || this.none; }
   // list：read.js 給的清單。high：整頁多高（單位）。see：[從哪裡, 到哪裡] 要看得到。boxes：上層的紙各自在哪裡，後面的蓋掉前面的
+  // rev：內容換過幾次（捲動時再印一段不算）
   // 旅遊助理每按一下就整頁重畫：內容一樣就不用重印
-  set(list, high, see) { const { w, R } = this.kit, sig = w + ' ' + R + ' ' + high + JSON.stringify(list.map(q => { if (!q.id && !q.el) return q; const { path, el, ...o } = q; return o; })); this.list = list; this.full = high; if (sig === this.sig && this.t && !(see[0] < this.top - .5 && this.top > 0 || see[1] > this.top + this.high + .5 && this.top + this.high < high - 1)) return; this.sig = sig; this.make(see); }
+  set(list, high, see) { const { w, R } = this.kit, sig = w + ' ' + R + ' ' + high + JSON.stringify(list.map(q => { if (!q.id && !q.el) return q; const { path, el, ...o } = q; return o; })); this.list = list; this.full = high; if (sig === this.sig && this.t && !(see[0] < this.top - .5 && this.top > 0 || see[1] > this.top + this.high + .5 && this.top + this.high < high - 1)) return; this.sig = sig; this.rev = (this.rev || 0) + 1; this.make(see); }
   // 捲到快沒有的時候再印附近的一段
   need([a, b]) { if (this.high && (a < this.top - .5 && this.top > 0 || b > this.top + this.high + .5 && this.top + this.high < this.full - 1)) { this.make([a, b]); return true; } return false; }
   make([a, b]) {
-    const { kit } = this, gl = kit.gl, k = kit.w / kit.R[0], most = TALL / k, span = Math.min(this.full, Math.max(b - a, Math.min(most, (b - a) * 2.2))), top = Math.max(0, Math.min(this.full - span, a - (span - (b - a)) * .4)), w = kit.w, h = Math.max(1, Math.ceil(span * k)); this.top = top; this.high = h / k;
+    const { kit } = this, gl = kit.gl, k = Math.min(kit.w / kit.R[0], kit.most / Math.max(b - a, 1)), most = TALL / k, span = Math.min(this.full, Math.max(b - a, Math.min(most, (b - a) * 2.2))), top = Math.max(0, Math.min(this.full - span, a - (span - (b - a)) * .4)), w = Math.round(kit.R[0] * k), h = Math.max(1, Math.ceil(span * k)); this.top = top; this.high = h / k;
     if (cv.width !== w || cv.height < h || cv.height > h * 1.6) { cv.width = w; cv.height = h; } c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = cut; c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.setTransform(k, 0, 0, k, 0, -top * k); let held = 0;
     for (const q of this.list) {
       if ('clip' in q) { if (q.clip) { c.save(); held++; c.beginPath(); c.rect(q.clip.x - 8, q.clip.y, q.clip.w + 16, q.clip.h); c.clip(); } else if (held) { c.restore(); held--; } continue; }

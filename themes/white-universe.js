@@ -1,6 +1,6 @@
 /* 主題：白宇宙（white-universe）。一張厚白紙，紙上一個黑洞；從容的時候紙是完整的，其他時候是碎的。
    這一支很小，每個人都會載，只負責登記。真正的東西都在 themes/white-universe/ 裡，選了這個主題才載入：
-   look.css、app.css（樣子）、dress.js（app 的哪個東西是哪塊紙）、room.js 和其他 17 支（畫紙）。
+   look.css、app.css（樣子）、dress.js（app 的哪個東西是哪塊紙）、room.js 和其他 18 支（畫紙）。
    樣子的規格在工坊的 themes/white-universe/SPEC.md。 */
 (function(){
 'use strict';

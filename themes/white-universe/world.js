@@ -53,7 +53,24 @@ void main(){float x=vUv.x*2.,h=step(1.,x);vec2 z=vec2(${WAY[0]}.,${WAY[1]}.),p=(
 export const LOOK = `uniform highp sampler2D uMp;vec4 way(vec2 p){vec2 z=vec2(${WAY[0]}.,${WAY[1]}.),u=(p/R*(z-1.)+.5)/z*vec2(.5,1.);vec4 a=textureLod(uMp,u,0.);return vec4(a.xy+a.zw,textureLod(uMp,u+vec2(.5,0.),0.).xy);}
 `;
 // 金子、印的墨、疊在上面的紙（slabs.js 也用）
-export const OVER = `uniform sampler2D uPap,uOt,uOp;uniform vec4 uBx[3],uBy[3];
+export const OVER = `uniform sampler2D uPap,uOt,uOp,uOc;uniform vec4 uBx[3],uBy[3];
+// 上層的字全部印在同一張 uOp 上（分頁列、提示、面板由上往下排），uOc 是同一個位置的摺痕。uOv：分頁列要加多少才是圖上的位置、面板要加多少、整張圖多高、面板裡面捲了多少　uVw：面板從哪裡開始才會捲
+uniform vec4 uOv;uniform float uVw;
+// 按下去的那一格：uNa 是上下四道摺線（隔壁那格的另一邊、這格的上緣、下緣、隔壁的另一邊），uNb 是左右四道，uNc 是陷多深、手指在哪、是哪一張紙（0 頁面、1 面板）
+uniform vec4 uNa,uNb,uNc;
+float zig(float x,float k){return (n2(vec2(x*.021+k*7.,k*3.))-.5)*1.5+(n2(vec2(x*.13,k*5.+9.))-.5)*.8;}
+// 紙是連著的：這一格往下陷，兩邊的摺線跟著下去，隔壁兩格就斜過來。回傳往哪邊斜（xy）、多深（z）、摺線暗多少（w）
+vec4 dent(vec2 q){
+  float y=q.y<uNa.y?1.-sat((uNa.y-q.y)/max(uNa.y-uNa.x,1.)):q.y>uNa.z?1.-sat((q.y-uNa.z)/max(uNa.w-uNa.z,1.)):1.,x=q.x<uNb.y?1.-sat((uNb.y-q.x)/max(uNb.y-uNb.x,1.)):q.x>uNb.z?1.-sat((q.x-uNb.z)/max(uNb.w-uNb.z,1.)):1.;if(x*y<=0.)return vec4(0.);
+  vec2 g=vec2(q.x<uNb.y?1./max(uNb.y-uNb.x,1.):q.x>uNb.z?-1./max(uNb.w-uNb.z,1.):0.,q.y<uNa.y?1./max(uNa.y-uNa.x,1.):q.y>uNa.z?-1./max(uNa.w-uNa.z,1.):0.);
+  vec2 e=q-uNc.yz;float d=uNc.x,b=.30*exp(-dot(e,e)/5200.),in_=S(0.,12.,min(min(q.y-uNa.y,uNa.z-q.y),min(q.x-uNb.y,uNb.z-q.x)));b*=in_;
+  float l=exp(-abs(q.y-uNa.y)/1.3)+exp(-abs(q.y-uNa.z)/1.3);
+  // 陷下去的地方光比較進不來；上緣那道摺線擋住光，影子落在這一格的上面和左邊
+  float s=max(d,0.),t=(q.y-uNa.y)/(1.+s*2.2),u=(q.x-uNb.y)/(1.+s*1.4),sh=step(0.,t)*exp(-max(t,0.))*step(q.y,uNa.z)+.5*step(0.,u)*exp(-max(u,0.))*y;
+  return vec4(-d*(1.6*vec2(g.x*y,x*g.y)-b*e/900.),d*x*y*(1.+b),clamp(l*x*clamp(d*.055,-.10,.42)+min(s*.055,.36)*sh*x+s*.0125*x*y,-.1,.6));}
+float dentlit(vec4 d){vec3 n=normalize(vec3(d.xy,1.));return mix(1.,max(dot(n,LIGHT)/LIGHT.z,0.),.75)*(1.-d.w);}
+// 摺痕圖：紅綠是紙往哪邊斜，藍是磨白的（一半以上是撕開的毛邊），透明度是暗的（六成五以上是撕穿了，看到底下的黑）
+vec3 crease_(vec3 c,vec4 k,float tooth,float a){c*=1.+.16*sat(k.b*2.2)*step(k.b,.47)*a;c*=1.-min(k.a,.6)*a;return mix(c,vec3(.90,.885,.85)*(.62+.5*tooth),S(.5,.9,k.b)*a);}
 const vec3 AU=vec3(1.,.630,.185);
 float tube(vec2 q,float l,float w){return exp(-q.y*q.y/(w*w))*S(l+.22,l-.22,abs(q.x));}
 // 金線照到的房間：一扇大窗、兩條長燈。燈會很慢地移動，所以亮的地方沿著圈子滑
@@ -62,34 +79,42 @@ vec3 metal(vec2 r,float z){vec2 d=r*rot(sin(uTime*.21)*.35)*1.05;float L=.10+.55
 // 寬筆刷：b 是墨量，夠就全黑，不夠就只剩一絲一絲。毛順著橫的走
 float swath(float b,vec2 q,float tooth,float soft){if(b<.02)return 0.;float h=n2(vec2(q.x*.010,q.y*.62+7.))*.6+n2(vec2(q.x*.031+9.,q.y*1.7))*.4;return lay(b*1.22-(h-.28)*1.25*(1.12-b),1.02,0.,tooth,soft);}
 // 印的墨吃進纖維裡：凸的地方沾得多，凹的地方淡一點
-float press_(float r,float tooth){return r*(3.15-1.15*tooth);}
+// b：摺紙頁和面板的粗字墨吃得更足，時間和站名才夠黑
+float press_(float r,float tooth,float b){return r*(3.15-1.15*tooth)*mix(1.,1.75,b*S(.80,.98,r));}
 vec3 gild(vec3 c,float g,vec2 q,float tooth){c*=1.+.15*S(0.,.30,g)*S(.44,.32,g);float k=S(.44,.60,g);return k>0.?mix(c,metal(vec2(sin(q.x*.11)*.35+(tooth-.5)*.3,sin(q.y*.13)*.35-.2),.75)*.92,k):c;}
 // 上層的一張紙：同一種紙，另外抄的一張
-vec3 leaf(vec2 q,vec2 org,float e){
-  vec2 k=q-org+vec2(137.,71.);vec4 pa=texture(uPap,k/${TILE}.);float tooth=pa.r,lf=texture(uPap,mat2(.53,.32,-.32,.53)*k/${TILE}.+.37).b,hx=(pa.a-.5)*${(1 / SLOPE).toFixed(4)},soft=clamp(uPx*.35,.05,.2);vec4 tx=texture(uOt,q/R),pr=texture(uOp,q/R),nz=n4(k*.017);
-  float gy=k.y/2.7,wy=fwidth(gy),laid=(.5+.5*cos(gy*TAU))*S(.55,.2,wy);vec3 n=normalize(vec3(vec2(hx)*vec2(.55,.8)*.42+(nz.rg-.5)*.10,1.));
-  vec3 c=vec3(.885,.860,.808)*(.925+.10*pa.g+.05*nz.b)*(1.-.055*lf)*(1.+.05*(tooth-.5))*(1.+.022*(laid-.5))*mix(1.,max(dot(n,LIGHT)/LIGHT.z,0.),.55);c*=1.+.05*exp(-e*e/3.);
-  float D=0.;if(tx.b>0.)D=lay(tx.r,tx.b/max(tx.r,.02),tx.g,tooth,soft);D=max(D,max(press_(pr.r,tooth),swath(pr.b,k,tooth,soft)*(1.-S(.25,.55,tx.a))));
+vec3 leaf(int i,vec2 q,vec2 org,float e){
+  // 面板裡面會捲：捲到哪，紙、字、摺痕就跟到哪
+  bool sh_=i==1;float sc=sh_&&q.y>uVw?uOv.w:0.;vec4 dn=vec4(0.);if(sh_){q.y+=sc;if(uNc.w>.5&&uNc.x!=0.){dn=dent(q);q.y-=.46*dn.z;}}vec2 ou=vec2(q.x/R.x,(q.y+(sh_?uOv.y:uOv.x))/uOv.z);vec4 kc=sh_?textureLod(uOc,ou,0.):vec4(.5,.5,0.,0.);
+  vec2 k=q-org+vec2(137.,71.);vec4 pa=texture(uPap,k/${TILE}.);float tooth=pa.r,lf=texture(uPap,mat2(.53,.32,-.32,.53)*k/${TILE}.+.37).b,hx=(pa.a-.5)*${(1 / SLOPE).toFixed(4)},soft=clamp(uPx*.35,.05,.2);vec4 tx=sh_&&q.y<R.y?texture(uOt,q/R):vec4(0.),pr=texture(uOp,ou),nz=n4(k*.017);
+  float gy=k.y/2.7,wy=fwidth(gy),laid=(.5+.5*cos(gy*TAU))*S(.55,.2,wy);vec3 n=normalize(vec3(vec2(hx)*vec2(.55,.8)*.42+(nz.rg-.5)*.10+kc.xy-.5,1.));
+  vec3 c=vec3(.885,.860,.808)*(.925+.10*pa.g+.05*nz.b)*(1.-.055*lf)*(1.+.05*(tooth-.5))*(1.+.022*(laid-.5))*mix(1.,max(dot(n,LIGHT)/LIGHT.z,0.),.55);c*=1.+.05*exp(-e*e/3.);if(sh_){c=crease_(c,kc,tooth,1.);c*=dentlit(dn);}
+  float D=0.;if(tx.b>0.)D=lay(tx.r,tx.b/max(tx.r,.02),tx.g,tooth,soft);D=max(D,max(press_(pr.r,tooth,sh_?1.:0.),swath(pr.b,k,tooth,soft)*(1.-S(.25,.55,tx.a))));
   c*=exp(-D*mix(vec3(1.07,1.,.90),vec3(1.12,1.10,1.08),S(.6,2.4,D)));return gild(back(c),pr.g,k,tooth);}
 // 在不在上層的紙裡面：回傳離紙邊多遠（裡面是正的），毛邊跟換頁時的紙邊同一種
-// 面板（左邊超出 41 以上的那張）的上緣是扯開的：一段一段的直線，折幾下
-float edge_(vec2 q,vec4 b){vec2 h=min(q-b.xy,b.zw-q);if(b.x<-40.5){float x=q.x/61.+.3,i=floor(x),e=h.y+mix(h1(i*1.7+3.),h1(i*1.7+4.7),x-i)*13.-9.;if(abs(e)<14.)e+=(n2(q*.16+9.)-.5)*2.6+(n2(q*.9)-.5)*1.1;return e;}float e=min(h.x,h.y);if(abs(e)<14.)e+=(n2(q*.055)-.5)*5.+(n2(q*.30+9.)-.5)*2.2+(n2(q*1.3)-.5)*1.2;return e;}
+// 面板（左邊超出 41 以上的那張）的上緣是摺過來的一道邊：幾乎是直的
+float edge_(vec2 q,vec4 b){vec2 h=min(q-b.xy,b.zw-q);if(b.x<-40.5){float e=h.y;if(abs(e)<14.)e+=(n2(vec2(q.x*.021,3.))-.5)*2.4+(n2(vec2(q.x*.16,9.))-.5)*1.1;return e;}float e=min(h.x,h.y);if(abs(e)<14.)e+=(n2(q*.055)-.5)*5.+(n2(q*.30+9.)-.5)*2.2+(n2(q*1.3)-.5)*1.2;return e;}
 // uBy：縮到幾成、轉多少、移開多少
 vec2 lift_(vec2 q,int i){vec4 b=uBy[i];vec2 c=(uBx[i].xy+uBx[i].zw)*.5;return c+rot(b.y)*(q-c-b.zw)/max(b.x,.01);}
 // 擺在紙上的碎紙：先畫好存起來的一張（slabs.js 的 Raft），影子就是半透明的黑。0 這一頁上的、1 面板上的、2 提示。uRb 在哪裡，uRk 幾成
-uniform sampler2D uR0,uR1,uR2;uniform vec4 uRb[3];uniform vec3 uRk;
-vec3 raft_(int i,vec2 q,vec3 c){vec4 b=uRb[i];if(b.z<=b.x||any(lessThan(q,b.xy))||any(greaterThan(q,b.zw)))return c;vec2 u=(q-b.xy)/(b.zw-b.xy);vec4 t=(i==0?textureLod(uR0,u,0.):i==1?textureLod(uR1,u,0.):textureLod(uR2,u,0.))*uRk[i];return unpack(pack(c)*(1.-t.a)+t.rgb);}
-vec3 leaf_(int i,vec2 q,float e){vec3 c=leaf(q,uBx[i].xy,e);return i==1?raft_(1,q,c):c;}
+// uRb：左上角在哪、多寬多高；uRr：在那張圖上從第幾成到第幾成（面板和提示存在同一張 uR1 裡）
+uniform sampler2D uR0,uR1;uniform vec4 uRb[3];uniform vec2 uRr[3];uniform vec3 uRk;
+vec3 raft_(int i,vec2 q,vec3 c){vec4 b=uRb[i];if(b.z<=b.x||any(lessThan(q,b.xy))||any(greaterThan(q,b.zw)))return c;vec2 u=(q-b.xy)/(b.zw-b.xy);u.y=mix(uRr[i].x,uRr[i].y,u.y);vec4 t=(i==0?textureLod(uR0,u,0.):textureLod(uR1,u,0.))*uRk[i];return unpack(pack(c)*(1.-t.a)+t.rgb);}
+vec3 leaf_(int i,vec2 q,float e){vec3 c=leaf(i,q,uBx[i].xy,e);if(i==1&&q.y>uVw){if(uNc.w>.5&&uNc.x!=0.)q.y-=.46*dent(vec2(q.x,q.y+uOv.w)).z;c=raft_(1,q,c);}return c;}
 `;
-// s.rafts：這一頁上的、面板上的、提示
-export const rafts = (P, s) => { const b = new Float32Array(12); s.rafts.forEach((r, i) => { P.tex('uR' + i, r?.on && r.t || s.none); if (r?.on && r.t) b.set(r.box, i * 4); }); return P.arr('uRb', 4, b).set('uRk', ...s.rafts.map(r => r?.k ?? 1)); };
+// 上層的紙要的數值一次交代清楚。s.rafts：這一頁上的、面板上的、提示。s.dent：按下去的那一格（見 fold.js）
+export const overs = (P, s) => {
+  const b = new Float32Array(12), v = new Float32Array(6), o = s.over, d = s.dent; s.rafts.forEach((r, i) => { if (r?.on && r.t) { b.set(r.box, i * 4); v.set(r.rows, i * 2); } }); const [a, c, e] = s.rafts, t = c?.t || e?.t;
+  P.tex('uPap', s.paper).tex('uOt', s.overInk).tex('uOp', s.overPrint).tex('uOc', o.map || s.flat1).arr('uBx', 4, s.boxes).arr('uBy', 4, s.poses).set('uOv', o.at[0], o.at[1], o.rows, o.fy).set('uVw', o.y0); if (d) P.set('uNa', ...d.a).set('uNb', ...d.b).set('uNc', ...d.c); else P.set('uNc', 0, 0, 0, 0);
+  return P.tex('uR0', a?.on && a.t || s.none).tex('uR1', t || s.none).arr('uRb', 4, b).arr('uRr', 2, v).set('uRk', ...s.rafts.map(r => r?.k ?? 1));
+};
 const F = LAY + BENT + SKY + LACQ + LOOK + `
 in vec2 vUv;out vec4 o;
 uniform sampler2D uTx,uIk,uRa;
 uniform vec4 uG,uW,uL,uBt,uGo,uSk,uDb,uDr[6];uniform float uRaw,uDeep;uniform vec2 uLg;uniform float uTen,uDusk;
 // 印的字和疊在上面的紙（見 print.js、room.js）：uPr 這一頁印的東西、uOt uOp 上層的墨字和印的東西。紅＝墨、綠＝壓亮的邊和金、藍＝寬筆刷的黑墨
 // uBd：印的那張圖從頁面哪裡開始、多高、頁面捲了多少、紙的花紋多錯開多少　uBx uBy：上層的紙在哪裡（左上右下）、縮小、轉、在不在　uAw：這一頁被吸走多少、後面暗多少
-uniform sampler2D uPr;uniform vec4 uBd;uniform vec2 uAw;uniform vec4 uPl;uniform vec4 uSa;uniform vec2 uNm;
+uniform sampler2D uPr,uCr;uniform vec4 uBd;uniform vec2 uAw;uniform vec4 uPl;uniform vec4 uSa;uniform vec2 uNm;uniform vec2 uFo;      // uCr：摺痕圖，跟 uPr 同一個位置　uFo：摺痕出現幾成（0 就是沒有摺過的紙）、直褶現在起伏到哪裡
 // uG：塌縮到哪裡了｜金線亮一下｜字滲出來多少｜墨環出現多少　uW：皺褶蓋在哪裡、多大、字跟著走多少　uL：小黑洞 x、y、拉多遠、半徑
 // uBt：按鈕 x、y、按下去多少　uGo：皺褶還剩多深、換頁了沒
 // uNm：時鐘的下緣在哪裡、時鐘平常少跟著紙歪幾成（換頁和手指拉洞的時候是 0）
@@ -112,14 +137,14 @@ ${OVER}void main(){
     float ax=wr(dFdx(g.x))/TAU,ay=wr(dFdy(g.x))/TAU,yk=3.*uFl.x/(TAU*max(g.y*g.y,4.)),xk=sqrt(max(g.y,1.))/uFl.y*uFl.z;Q[i]=vec3((g.y-2.4)/(uTl.z-2.4),n1,clamp(log2(max(length(vec2(dFdx(g.y)*yk+3.*ax,dFdy(g.y)*yk+3.*ay))*512.,length(vec2(dFdx(g.y)*xk+ax,dFdy(g.y)*xk+ay))*900.)+.01),0.,7.));}
   float cap=S(BC+.8*uPx/M,BC-.8*uPx/M,b);
   // 紙被拉走多遠。字也跟著紙走；越靠近洞，纖維和字都往轉的方向彎
-  vec2 wu=(p-uW.xy)/(uW.z*${(SW * 2).toFixed(1)})+.5;vec4 ra=textureLod(uRa,wu,0.);ra.xyz*=uGo.x;float nm=1.-uNm.y*S(uNm.x+14.,uNm.x,p.y);vec2 dc=d-ra.xy*uW.z*uW.w,dt=d-ra.xy*uW.z*uW.w*nm;
+  vec2 wu=(p-uW.xy)/(uW.z*${(SW * 2).toFixed(1)})+.5;vec4 ra=textureLod(uRa,wu,0.);ra.xyz*=uGo.x;float nm=(1.-uNm.y*S(uNm.x+14.,uNm.x,p.y))*(1.-.85*uFo.x);vec2 dc=d-ra.xy*uW.z*uW.w,dt=d-ra.xy*uW.z*uW.w*nm;
   // 換頁：整張紙沿著半徑往洞裡抽，像絲巾從戒指裡抽過去。紙不會縮，多出來的一圈就擠成一條一條直褶，越靠近洞越深；紙邊從畫面四周被扯進來，後面本來就是黑的
   float mask=1.,crease=1.,rim=0.,pl=0.;vec2 P0=p0;vec2 sn=vec2(0.);vec3 bk=vec3(0.);
   // 平常紙也一直繃著：直褶從四面八方指著洞，越近越深；一陣一陣的力沿著褶子往裡跑
   float bz=BC*M,id0=uPl.x*(1.-uSk.x*.02*step(0.,uSk.x))/sqrt(1.+(R0-bz)*(R0-bz)/19600.)*S(bz*.9,bz+26.,R0);id0=max(id0,0.);
   if(uSk.x>0.||id0>.02){
     const float N=23.;bool go=uSk.x>0.;vec4 bw=go?way(p):vec4(p,0.,1.);float r=R0,g=bw.z,q0=bw.w,a0=atan(d.y,d.x)+.50*log(q0);vec2 u0=vec2(cos(a0),sin(a0)),P=bw.xy;P0=P;
-    pl=max(S(1.02,1.7,q0),uTen*S(BC*M,BC*M+60.,r)*.75);float f=0.,f2=0.,wv=0.,c1=1.,c2=1.;if(pl>0.||id0>0.){float ph=a0/TAU*N+(n2(u0*1.7+3.)-.5)*1.5+(n2(u0*5.+11.)-.5)*.35+(n2(vec2((r+g)*.007,3.)+u0*2.)-.5)*.5,ii=floor(ph),fw=clamp(fwidth(ph)*1.6,.012,.3),id=h1(mod(ii,N)+7.);f=ph-ii;wv=.5+.5*sin(log(r+40.)*7.+uTl.w*5.+id*TAU);wv=id0*(.55+.45*id)*(.70+.75*wv*wv);c1=S(0.,fw,min(f,1.-f));f2=fract(ph*3.+id*5.);c2=S(0.,fw*3.,min(f2,1.-f2))*c1;P+=u0*g*.16*(id-.5)*pl;}
+    pl=max(S(1.02,1.7,q0),uTen*S(BC*M,BC*M+60.,r)*.75);float f=0.,f2=0.,wv=0.,c1=1.,c2=1.;if(pl>0.||id0>0.){float ph=a0/TAU*N+(n2(u0*1.7+3.)-.5)*1.5+(n2(u0*5.+11.)-.5)*.35+(n2(vec2((r+g)*.007,3.)+u0*2.)-.5)*.5,ii=floor(ph),fw=clamp(fwidth(ph)*1.6,.012,.3),id=h1(mod(ii,N)+7.);f=ph-ii;wv=.5+.5*sin(log(r+40.)*7.+uFo.y*5.+id*TAU);wv=id0*(.55+.45*id)*(.70+.75*wv*wv);c1=S(0.,fw,min(f,1.-f));f2=fract(ph*3.+id*5.);c2=S(0.,fw*3.,min(f2,1.-f2))*c1;P+=u0*g*.16*(id-.5)*pl;}
     // 紙被擠了 q0 倍，螢幕上一個像素就跨過紙上 q0 倍遠：太細的毛邊先收掉，邊的柔化也照這個放寬，不然會變成一格一格
     if(go){vec2 h=min(P,R-P)+7.;float e=min(h.x,h.y),fz=uPx*q0;if(e<40.&&e>-20.)e+=(n2(P*.055)-.5)*7.+(n2(P*.30+9.)-.5)*2.6*S(3.4,1.2,fz)+(n2(P*1.3)-.5)*1.8*S(.9,.35,fz);
     float ew=clamp(fwidth(e)*.75,.8*uPx,1.3*fz);
@@ -135,7 +160,8 @@ ${OVER}void main(){
   if(uPl.z+uPl.w>0.&&R0<460.){vec2 u=d/R0;float nr=pow(120./max(R0,90.),2.2),an=atan(d.y,d.x);tp+=nm*u*min(uPl.z*.5*pow(300./max(R0,70.),2.1)/R0,14.)+nm*uPl.w*nr*(u*sin(uTime*43.+an*5.)*(.6+.4*sin(uTime*7.+an*3.))+vec2(-u.y,u.x)*.7*sin(uTime*57.+R0*.045+an*9.));}
   // 印的字：平常跟墨字一樣被扯，換頁時印在紙上跟著紙走
   vec2 qp=mix(tp,pp,uGo.y);if(uAw.x>0.){vec2 v=p-uC.xy;float r=length(v)+.01,z=sqrt(r*r+1.5e6*uAw.x*uAw.x*uAw.x);qp=uC.xy+rot(.9*uAw.x*uAw.x*90./(r+60.))*v/r*z;}
-  vec2 pu=vec2(qp.x/R.x,(qp.y+uBd.z-uBd.x)/uBd.y);vec4 pr=vec4(0.);float prn=0.;if(uBd.y>1.&&pu.x>0.&&pu.x<1.&&pu.y>0.&&pu.y<1.){pr=texture(uPr,pu);if(rg)prn=sat(dot(textureLod(uPr,pu,6.4).rb*1.5+textureLod(uPr,pu,5.4).rb+textureLod(uPr,pu,4.2).rb*.4,vec2(3.,.8))-.03);}vec2 kq=qp+vec2(0.,uBd.z);
+  vec4 kc=vec4(.5,.5,0.,0.),dn=vec4(0.);if(uNc.x!=0.&&uNc.w<.5){dn=dent(qp+vec2(0.,uBd.z));qp.y-=.46*dn.z;tp.y-=.46*dn.z;}      // 按下去的那一格
+  vec2 pu=vec2(qp.x/R.x,(qp.y+uBd.z-uBd.x)/uBd.y);vec4 pr=vec4(0.);float prn=0.;if(uFo.x>0.){vec2 z=vec2(clamp(pu.x,.0005,.9995),pu.y);if(z.y>0.&&z.y<1.)kc=textureLod(uCr,z,0.);}if(uBd.y>1.&&pu.x>0.&&pu.x<1.&&pu.y>0.&&pu.y<1.){pr=texture(uPr,pu);if(rg)prn=sat(dot(textureLod(uPr,pu,6.4).rb*1.5+textureLod(uPr,pu,5.4).rb+textureLod(uPr,pu,4.2).rb*.4,vec2(3.,.8))-.03);}vec2 kq=qp+vec2(0.,uBd.z);
   pp.y+=uBd.z+uBd.w;vec4 pa=texture(uPap,pp/${TILE}.);float hx=(pa.a-.5)*${(1 / SLOPE).toFixed(4)},lf=texture(uPap,mat2(.53,.32,-.32,.53)*pp/${TILE}.+.37).b,tooth=pa.r;
   if(uBt.z!=0.){float bx=S(12.,-6.,length((tp-uBt.xy)*vec2(1.,1.15))-34.);tp=mix(tp,uBt.xy+(tp-uBt.xy)*(1.+.12*uBt.z),bx);}
   vec2 tu=tp/R;vec4 tx=uGo.y<1.?texture(uTx,tu):textureLod(uTx,tu,0.),ik=texture(uIk,p/R);float near=0.;if(uGo.y<1.&&(rg||uG.z<1.||ik.r+ik.g>0.))near=sat(textureLod(uTx,tu,4.5).r*1.5+textureLod(uTx,tu,3.).r*.6);if(tu.x<0.||tu.x>1.||tu.y<0.||tu.y>1.){tx=vec4(0.);near=0.;}near=max(near,prn);
@@ -153,16 +179,18 @@ ${OVER}void main(){
     vec3 k=ring(g,Q[i].x,Q[i].y,Q[i].z,tooth,max(soft,.05+.03*Q[i].z));float dop=1./(1.+.44*si*cos(g.x)*sqrt(6./max(g.y,4.)));dop=mix(1.,dop*dop,.80);if(i==1)dop*=.75;k.x*=min(dop,1.25)*S(0.,.55,dop);if(i==0||k.x>dk){br=k.z;ga=g.x;}dk+=k.x;wa+=k.y*mix(1.,dop,.5);}
   float clr=S(.06,.42,near)*S(6.2,9.,b)*(1.-uGo.y),cp_=S(0.,.62,prn+(ra.x-.5)*.12*S(0.,.1,prn))*S(5.5,7.,b)*(1.-uGo.y);dk*=(1.-max(.94*clr,.985*cp_))*uG.w;wa*=(1.-max(.70*clr,.95*cp_))*uG.w;      // cp_：印的字比較細，墨環要讓得更乾淨
   D=max(Dt,Di)+.30*min(Dt,Di)+(dk+wa)*(1.-cap);
-  if(pr.r+pr.b>0.){float sw=swath(pr.b,kq,tooth,soft)*(1.-S(.25,.55,tx.a));D=max(D,max(press_(pr.r,tooth),sw));}
+  if(pr.r+pr.b>0.){float sw=swath(pr.b,kq,tooth,soft)*(1.-S(.25,.55,tx.a));D=max(D,max(press_(pr.r,tooth,uFo.x>0.?1.:0.),sw));}
   // 紙：抄紙的簾子留下的紋路，直的稀、橫的密。它就是這個宇宙的格線，靠近洞會彎
   vec2 lg=pp+vec2(n2(pp*.021)-.5,n2(pp*.021+50.)-.5)*3.;float gy=lg.y/2.7,gx=lg.x/27.,wy=fwidth(gy),wx=fwidth(gx),laid=(.5+.5*cos(gy*TAU))*S(.55,.2,wy),chain=S(.045+wx,.0,abs(fract(gx)-.5))*S(.4,.1,wx);
-  float K=90.*uDeep/((b+1.6)*(b+1.6));vec2 sl=-(d/R0)*(K+uPl.y*70./(R0+70.));vec4 nz=n4(pp*.017);
+  float K=90.*uDeep/((b+1.6)*(b+1.6));vec2 sl=-(d/R0)*(K+uPl.y*70./(R0+70.))+(kc.xy-.5)*uFo.x;vec4 nz=n4(pp*.017);
   vec3 n=normalize(vec3(sl+sn+vec2(hx)*vec2(.55,.8)*.42+(nz.rg-.5)*.16,1.));float sh=max(dot(n,LIGHT)/LIGHT.z,0.),ao=1.-.42*exp(-max(b-5.2,0.)*.42)*min(uDeep,1.);
   float fo=mix(1.+ra.b*(ra.b>0.?.42:1.),1.,sat(dk*.9)*.62);
   vec3 col=vec3(.868,.842,.787)*(.925+.10*pa.g+.05*nz.b)*(1.-.055*lf)*(1.+.05*(tooth-.5))*(1.+.022*(laid-.5))*(1.+.030*chain)*mix(1.,sh,mix(.55,.86,pl))*mix(vec3(.70,.72,.77),vec3(1.),ao)*mix(vec3(.93,.96,1.04)*crease,vec3(crease),crease);
   col*=(1.-.10*S(12.,5.,b)*min(uDeep,1.))*mix(vec3(.965,.98,1.02)*fo,vec3(fo),S(.5,1.,fo));
+  if(uFo.x>0.)col=crease_(col,kc,tooth,uFo.x);if(dn.z!=0.)col*=dentlit(dn);
   // 墨越濃越不透光，淡的時候偏冷，濃的時候偏暖
   col*=exp(-D*mix(vec3(1.07,1.,.90),vec3(1.12,1.10,1.08),S(.6,2.4,D)));col=back(col);if(pr.g>0.)col=gild(col,pr.g,kq,tooth);
+  if(uFo.x>0.)col=mix(col,vec3(.0035,.0035,.0042),S(.72,.92,kc.a)*S(.3,.9,uFo.x));
   // 濕的墨會反光：順著毛的方向一條一條亮
   float hb=0.,wet=S(1.6,3.2,dk);if(dk>.25&&M>3.){vec2 t=vec2(-sin(ga),cos(ga)*ci);float th=dot(t,vec2(.62,.42)*mat2(uTl.x,-uTl.y,uTl.y,uTl.x))+cos(ga)*si*.35;hb=pow(1.-th*th,9.)*S(.60,.98,br)+.35*S(.88,1.,br);}
   col+=vec3(.90,.95,1.)*hb*.085*wet*(1.-cap);
@@ -184,14 +212,18 @@ ${OVER}void main(){
   if(uBx[2].z>0.)col=raft_(2,lift_(ov,2),col);
   o=vec4(uRaw>.5?pack(col):show(col,gl_FragCoord.xy),1.);
 }`;
+// 精簡版：沒有摺痕、沒有面板、沒有按下去的格子時用（「現在」每天看最久），把那三樣整段拿掉，顯示卡少花一成
+const PLAIN = F.replace(/uFo\.x/g, '0.').replace(/uNc\.x!=0\./g, 'false').replace('bool sh_=i==1;', 'const bool sh_=false;');
 export class World {
   constructor(kit) { this.kit = kit; this.P = new Prog(kit.gl, '畫面', F); this.W = new Prog(kit.gl, '紙往哪走', MAP); this.map = fbo(kit.gl, 'rgba16f', WAY[0] * 2, WAY[1]); }
   get ready() { return this.P.ready && this.W.ready; }
-  // s：這一格的所有數值，見 main.js 的 state
-  draw(s, to) {
+  // 效果出來以後才在背後準備精簡版，不拖慢第一次打開。還沒好就先用完整的，畫出來一樣
+  spare() { this.L ||= new Prog(this.kit.gl, '畫面（精簡）', PLAIN); return this.lite ||= this.L.ready; }
+  // s：這一格的所有數值。at：只畫一部分的時候，整個畫面的左上角放在 to 的哪裡（像素）
+  draw(s, to, at) {
     if (s.pull?.[0] > 0) this.W.use(this.kit, this.map).arr('uPa', 4, s.trip.pa).full();
-    const P = this.P.use(this.kit, to), h = s.hole; P.tex('uMp', this.map); P.tex('uGeo', s.geo).tex('uBri', s.bri).tex('uDsk', s.disk).tex('uPap', s.paper).tex('uTx', s.text).tex('uIk', s.ink).tex('uRa', s.crease).tex('uPr', s.print).tex('uOt', s.overInk).tex('uOp', s.overPrint).set('uBd', ...s.band).arr('uBx', 4, s.boxes).arr('uBy', 4, s.poses).set('uAw', ...s.away);
+    const P = (this.lite && !s.folds && !s.dent && !(s.boxes[6] > 0) ? this.L : this.P).use(this.kit, to), h = s.hole; if (at) { this.kit.gl.viewport(at[0], at[1], this.kit.w, this.kit.h); P.set('uPx', this.kit.R[0] / this.kit.w); } overs(P, s).tex('uMp', this.map).tex('uGeo', s.geo).tex('uBri', s.bri).tex('uDsk', s.disk).tex('uTx', s.text).tex('uIk', s.ink).tex('uRa', s.crease).tex('uPr', s.print).tex('uCr', s.folds || s.flat1).set('uFo', s.folds ? s.fo : 0, s.phase).set('uBd', ...s.band).set('uAw', ...s.away);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < 24; i += 4) { const [x, y, r] = s.drops.subarray(i, i + 3), e = r * 2.3; if (r >= .3) { x0 = Math.min(x0, x - e); x1 = Math.max(x1, x + e); y0 = Math.min(y0, y - e); y1 = Math.max(y1, y + e); } }
-    P.set('uDb', (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2).set('uC', h.x, h.y, h.M, h.inc).set('uTl', Math.cos(h.tilt), Math.sin(h.tilt), h.out, s.spin + 20).set('uGal', h.gal ? 1 : 0).set('uFl', law(h.gal).K, law(h.gal).W, law(h.gal).L).set('uPl', ...s.tense).set('uNm', ...s.clock).set('uG', s.spark || 0, s.glow, s.reveal, s.ring).set('uW', ...s.cloth).set('uL', ...s.tiny).set('uBt', ...s.btn, 0).set('uGo', s.fold ?? 1, s.go, 0, 0).set('uLg', ...(s.lag || [0, 0])).set('uSa', ...(s.sag || [0, 0, 0, 0])).set('uDeep', s.deep).set('uSk', ...(s.pull || [0, 1, 0, 1])); rafts(P, s).set('uRaw', to ? 1 : 0).set('uTen', s.trip ? s.trip.strain(s.trip.at) : 0).set('uTurn', s.turn || 0).set('uRnd', s.round || 0).set('uDusk', s.dusk || 0).arr('uDr', 4, s.drops); P.full();
+    P.set('uDb', (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2).set('uC', h.x, h.y, h.M, h.inc).set('uTl', Math.cos(h.tilt), Math.sin(h.tilt), h.out, s.spin + 20).set('uGal', h.gal ? 1 : 0).set('uFl', law(h.gal).K, law(h.gal).W, law(h.gal).L).set('uPl', ...s.tense).set('uNm', ...s.clock).set('uG', s.spark || 0, s.glow, s.reveal, s.ring).set('uW', ...s.cloth).set('uL', ...s.tiny).set('uBt', ...s.btn, 0).set('uGo', s.fold ?? 1, s.go, 0, 0).set('uLg', ...(s.lag || [0, 0])).set('uSa', ...(s.sag || [0, 0, 0, 0])).set('uDeep', s.deep).set('uSk', ...(s.pull || [0, 1, 0, 1])).set('uRaw', to ? 1 : 0).set('uTen', s.trip ? s.trip.strain(s.trip.at) : 0).set('uTurn', s.turn || 0).set('uRnd', s.round || 0).set('uDusk', s.dusk || 0).arr('uDr', 4, s.drops); P.full();
   }
 }

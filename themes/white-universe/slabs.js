@@ -9,7 +9,7 @@
 // 位置一律是頁面上的位置（單位見 kit.js）。固定在螢幕上的（分頁列）放在頁面下面多出來的一段，fy 是差多少。
 import { Prog, fbo, texture, rnd, clamp, mix, ss, sat } from './kit.js';
 import { TILE, SLOPE, LAY } from './paper.js';
-import { BENT, OVER, rafts } from './world.js';
+import { BENT, OVER, overs } from './world.js';
 import { TWIST, WOUND, near, wound } from './pull.js';
 const TH = 13, K = .46, W = 512, ROWS = 4, PAD = 40, LUM = 1.5, FAR = 400, GOLD = 6;      // 紙多厚、看得多斜、一列資料放幾塊、影子圖外面多留多少、光的圖一單位幾點
 const LX = -.376 / .776 * .92, LY = -.507 / .776 * .92, TAU = Math.PI * 2;
@@ -29,6 +29,10 @@ const REST = {
   pri: { z: 17, flip: 1, tx: .05, ty: -.06 }, sec: { z: 13, tx: .05, ty: -.05 }, chip: { z: 7, tx: .05, ty: .05 }, day: { z: 7, tx: .05, ty: .05 }, card: { z: 9, tx: .010, ty: -.05 }, go: { z: 24, gold: 1, tx: .05, ty: -.07 }, toast: { z: 20, tx: -.02, ty: -.06 },
   left: { z: 9, tx: -.055, ty: .03, rot: .012, ox: -1, oy: -2, dim: .03 }, right: { z: 8, tx: .035, ty: -.09, rot: -.016, ox: 3, oy: 4, dim: .10 }, dot: { z: 5, tx: .1, ty: -.1 }, late: { z: 6, flip: 1, tx: .03, ty: -.05 }, knob: {}
 };
+// 摺紙頁、面板、提示用的（neat）：邊是直的，沒有缺角。hinge 是一片紙舌，上緣連著底下的紙，下緣翹起來，按下去就貼平
+const FLAP = {
+  sec: { hinge: .13 }, chip: { hinge: .12 }, day: { hinge: .10 }, go: { hinge: .10 }, pri: { hinge: .17, flip: 1 }, late: { z: 1.6, flip: 1 }, now: { z: 12, gold: 1 }, ink: { z: 6, flip: 1 }, card: { z: 3 }, toast: { z: 16 }, dot: { z: 3 }, left: { z: 5, tx: -.03, rot: .008 }, right: { z: 4, tx: .02, ty: -.05, rot: -.012, ox: 2, oy: 2, dim: .08 }
+}, THIN = { now: 10, ink: 10, toast: 8, card: 5, left: 7, right: 7, dot: 4, knob: 5 };
 const LOW = 'gone';                                // 這一塊整片掉下去了，只剩字浮在黑的上面
 
 /* ───── 裂痕 ───── */
@@ -104,7 +108,7 @@ void main(){vec2 u=vG.xy-LL*vG.z,t=vT/(1.-clamp(dot(vT,LL),-.6,.6));float z=vG.z
   float g=0.;for(int i=0;i<10;i++){float a=float(i)*2.4+.5,q=3.+float(i)*2.6;vec2 d=vec2(cos(a),sin(a))*q;g+=sat((hz(u+d)-z-dot(t,d))/q*.8);}
   o=vec4(s,1.-.62*min(g/6.,1.),0.,1.);}`;
 const F = DATA + LAY + BENT + OVER + `in vec2 vQ;in vec3 vG;in vec4 vN;flat in vec4 vA,vB,vC;flat in vec3 vZ;flat in float vF;out vec4 o;
-uniform sampler2D uPr,uTx,uLm;uniform vec4 uBd,uPl;uniform vec3 uAw;uniform float uRv,uTb;      // uBd：印的那張圖從哪開始、多高、墨字那張圖是捲到哪時畫的、紙的花紋錯開多少　uAw：墨被吸走多少、窗的反光移動多少　uRv：字滲出來多少　uTb：分頁列上緣
+uniform sampler2D uPr,uTx,uLm;uniform vec4 uBd,uPl;uniform vec3 uAw;uniform float uRv,uTb,uNe;      // uBd：印的那張圖從哪開始、多高、墨字那張圖是捲到哪時畫的、紙的花紋錯開多少　uAw：墨被吸走多少、窗的反光移動多少　uRv：字滲出來多少　uTb：分頁列上緣　uNe：摺紙用的（金只描左邊、粗字更黑）
 float lit1(vec3 g){float z=hz(g.xy-LL*g.z);return S(2.6,.4,z-g.z);}
 vec3 gloss(vec3 n,vec2 e,float f){vec3 r=vec3(2.*n.z*n.xy,2.*n.z*n.z-1.);e+=r.xy*1.15;float F=.05+.95*pow(1.-max(n.z,0.),5.);return vec3(.0045,.0045,.0055)+vec3(.80,.88,1.)*(win(e)*(.015+F*.7)+.022*exp(-dot(e-vec2(-.5,-.7),e-vec2(-.5,-.7))*1.6))*f;}
 void main(){
@@ -119,7 +123,7 @@ void main(){
     float ly=n2(vec2(q.x*.07+q.y*.07,z*1.5))*.6+n2(vec2(q.x*.6+q.y*.6,z*3.4))*.4,df=max(dot(n,LIGHT),0.),s=lit1(vec3(vG.xy+n.xy*1.5,vG.z));
     col=vec3(.80,.745,.655)*(.62+.62*ly)*(.24+.55*df*s+.20*(1.-dv)+.16*max(n.y,0.));
     if(d>.74)col=vec3(.006)+vec3(.8,.88,1.)*.16*S(.10,.0,abs(d-.80));
-    if(vB.z>0.){float m=n2(vec2(q.x*.05+q.y*.05,z*.12));col=mix(col,metal(vec2(n.x*.8+(m-.5)*1.1,(d-.5)*1.5+(m-.5)),.6)*1.15,vB.z*S(.80,.74,d));}
+    if(vB.z>0.){float m=n2(vec2(q.x*.05+q.y*.05,z*.12));col=mix(col,metal(vec2(n.x*.8+(m-.5)*1.1,(d-.5)*1.5+(m-.5)),.6)*1.15,vB.z*S(.80,.74,d)*mix(1.,S(.3,.7,-n.x),uNe));}
     o=vec4(pack(col*(1.-vA.w)),1.);return;
   }
   vec2 qt=q;if(back_)qt.y=2.*vB.y-q.y;                                     // 翻過來以後，字還是照原本的方向
@@ -127,7 +131,7 @@ void main(){
   vec2 sl=N.xy/max(N.z,.15);float bv=exp(-e/.55);
   // 字。固定的那幾塊用上層的那張圖
   vec4 pr=vec4(0.),tx=vec4(0.);vec2 ps=qt-vec2(0.,fix?uAt.y:uAt.x);
-  if(fix)pr=texture(uOp,ps/R);else{vec2 k=ps;if(uAw.x>0.){vec2 v=k-uC.xy;float r=length(v)+.01,z=sqrt(r*r+1.5e6*uAw.x*uAw.x*uAw.x);k=uC.xy+rot(.9*uAw.x*uAw.x*90./(r+60.))*v/r*z;}
+  if(fix)pr=texture(uOp,vec2(ps.x/R.x,(ps.y+uOv.x)/uOv.z));else{vec2 k=ps;if(uAw.x>0.){vec2 v=k-uC.xy;float r=length(v)+.01,z=sqrt(r*r+1.5e6*uAw.x*uAw.x*uAw.x);k=uC.xy+rot(.9*uAw.x*uAw.x*90./(r+60.))*v/r*z;}
     vec2 u=vec2(k.x/R.x,(k.y+uAt.x-uBd.x)/uBd.y);if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.)pr=textureGrad(uPr,u,dFdx(ps)/vec2(R.x,uBd.y),dFdy(ps)/vec2(R.x,uBd.y));
     vec2 t=(qt-vec2(0.,uBd.z))/R;if(t.x>0.&&t.x<1.&&t.y>0.&&t.y<1.)tx=textureLod(uTx,t,0.);}
   if(back_){
@@ -150,9 +154,9 @@ void main(){
       vec3 m=normalize(vec3(-(d/R0)*(90./((b+1.6)*(b+1.6))+uPl.y*70./(R0+70.))+sn+vec2(hx)*vec2(.55,.8)*.42+(nz.rg-.5)*.16,1.));float sh=max(dot(m,LIGHT)/LIGHT.z,0.),ao=1.-.42*exp(-max(b-5.2,0.)*.42),pl=sat(id0*1.4);
       vec3 w=vec3(.868,.842,.787)*(.925+.10*pa.g+.05*nz.b)*(1.-.055*lf)*(1.+.05*(tooth-.5))*(1.+.022*(laid-.5))*mix(1.,sh,mix(.55,.86,pl))*mix(vec3(.70,.72,.77),vec3(1.),ao)*mix(vec3(.93,.96,1.04)*cr,vec3(cr),cr);col=mix(col,w*(1.-.10*S(12.,5.,b)),S(0.,.85,fl));}
     if(uRv<1.&&!fix){float near=sat(textureLod(uTx,(qt-vec2(0.,uBd.z))/R,4.5).r*1.5+textureLod(uTx,(qt-vec2(0.,uBd.z))/R,3.).r*.6),g=uRv*1.42-n2(ps*.02)*.22-n2(ps*.09)*.06-tooth*.14;tx.g=max(tx.g*S(0.,.35,g),S(-.05,.45,g)*S(.05,.5,near)*S(1.05,.55,g));tx.r*=S(.12,.95,g);tx.b*=S(.12,.95,g)*S(.2,1.1,g);pr*=S(.10,.85,g);}
-    float Dk=0.;if(tx.b>0.)Dk=lay(tx.r,tx.b/max(tx.r,.02),tx.g,tooth,clamp(uPx*.35,.05,.2));Dk=max(Dk,max(press_(pr.r,tooth),swath(pr.b,k,tooth,.08)));
+    float Dk=0.;if(tx.b>0.)Dk=lay(tx.r,tx.b/max(tx.r,.02),tx.g,tooth,clamp(uPx*.35,.05,.2));Dk=max(Dk,max(press_(pr.r,tooth,uNe),swath(pr.b,k,tooth,.08)));
     col*=exp(-Dk*mix(vec3(1.07,1.,.90),vec3(1.12,1.10,1.08),S(.6,2.4,Dk)));col=back(min(col,vec3(.95)));if(pr.g>0.)col=gild(col,pr.g,k,tooth);
-    if(vB.z>0.){float m=n2(q*.11),w=S(3.4+2.*m,2.2+2.*m,e)*vB.z;col=mix(col,metal(vN.xy*.7+sl*5.+(vec2(m,n2(q*.11+9.))-.5)*1.2,.6),w);}
+    if(vB.z>0.){float m=n2(q*.11),w=S(3.4+2.*m,2.2+2.*m,e)*vB.z*mix(1.,S(.3,.7,-vN.x),uNe);col=mix(col,metal(vN.xy*.7+sl*5.+(vec2(m,n2(q*.11+9.))-.5)*1.2,.6),w);}
   }
   o=vec4(pack(col*(1.-vA.w)),1.);
 }`;
@@ -184,7 +188,7 @@ void main(){vec2 p=vUv*R,d=p-uC.xy;float M=uC.z,R0=length(d)+.01,b=R0/M;vec2 q=m
   if(b<9.&&b>BC){float r2=M/max(uof(b,f1+3.1415927),1e-4);s=max(s,streaks(a1+3.1415927,r2,.7*S(2.6,4.6,r2/M)));}
   s*=uFw.y;
   // 掉下去的那一塊，字浮在黑的上面，線讓開
-  vec2 u=vec2(p.x/R.x,(p.y+uAt.x-uBd.x)/uBd.y);float wh=0.,lo=0.;if(uCap>1.5){s*=1.-.8*sat(textureLod(uOp,vQs/R,3.5).r*2.);wh=S(.35,.75,texture(uOp,vQs/R).r);}else if(uCap>.5){vec2 c=vec2(vQs.x/R.x,(vQs.y+uAt.x-uBd.x)/uBd.y);s*=1.-.8*sat(textureLod(uPr,c,3.5).r*2.);wh=S(.35,.75,texture(uPr,c).r)*uFw.w;}else for(int i=0;i<8;i++)if(uLo[i].z>uLo[i].x)lo=max(lo,step(uLo[i].x-6.,p.x)*step(p.x,uLo[i].z+6.)*step(uLo[i].y-uAt.x,p.y)*step(p.y,uLo[i].w-uAt.x));if(lo>0.&&uFw.w>0.&&u.y>0.&&u.y<1.){vec2 t=vec2(p.x,p.y+uAt.x-uBd.z)/R;vec4 tx=t.y>0.&&t.y<1.?texture(uTx,t):vec4(0.);float nr=sat(textureLod(uPr,u,4.).r*2.2+textureLod(uPr,u,5.5).r*1.6+(t.y>0.&&t.y<1.?textureLod(uTx,t,4.5).r*2.:0.));s*=1.-.86*S(.03,.35,nr)*uFw.w;wh=max(S(.35,.75,texture(uPr,u).r),tx.b>0.?1.-exp(-1.6*lay(tx.r,tx.b/max(tx.r,.02),tx.g,texture(uPap,p/${TILE}.).r,.08)):0.)*uFw.w;}
+  vec2 u=vec2(p.x/R.x,(p.y+uAt.x-uBd.x)/uBd.y);float wh=0.,lo=0.;if(uCap>.5){vec2 c=vec2(vQs.x/R.x,(vQs.y+uAt.x-uBd.x)/uBd.y);s*=1.-.8*sat(textureLod(uPr,c,3.5).r*2.);wh=S(.35,.75,texture(uPr,c).r)*uFw.w;for(int i=0;i<8;i++)if(uLo[i].z>uLo[i].x&&vQs.x>uLo[i].x&&vQs.x<uLo[i].z&&vQs.y>uLo[i].y-uAt.x&&vQs.y<uLo[i].w-uAt.x)wh=0.;}else for(int i=0;i<8;i++)if(uLo[i].z>uLo[i].x)lo=max(lo,step(uLo[i].x-6.,p.x)*step(p.x,uLo[i].z+6.)*step(uLo[i].y-uAt.x,p.y)*step(p.y,uLo[i].w-uAt.x));if(lo>0.&&uFw.w>0.&&u.y>0.&&u.y<1.){vec2 t=vec2(p.x,p.y+uAt.x-uBd.z)/R;vec4 tx=t.y>0.&&t.y<1.?texture(uTx,t):vec4(0.);float nr=sat(textureLod(uPr,u,4.).r*2.2+textureLod(uPr,u,5.5).r*1.6+(t.y>0.&&t.y<1.?textureLod(uTx,t,4.5).r*2.:0.));s*=1.-.86*S(.03,.35,nr)*uFw.w;wh=max(S(.35,.75,texture(uPr,u).r),tx.b>0.?1.-exp(-1.6*lay(tx.r,tx.b/max(tx.r,.02),tx.g,texture(uPap,p/${TILE}.).r,.08)):0.)*uFw.w;}
   {float hw=max(.075,.85/M),x=(b-BC-hw)/hw,aa=uPx/M/hw;s*=1.-.85*S(1.+aa,1.-aa,abs(x));}                // 金圈在線的前面
   col+=vec3(.93,.915,.875)*s*1.35;col=mix(col,back(vec3(.93,.92,.89)),wh);o=vec4(pack(col),1.);}`;
 // 最後一步：紙和縫已經畫好了，疊上面板和提示。換頁中洞在紙的上面滑，也在這裡疊
@@ -252,17 +256,18 @@ export class Slabs {
   maker(set) { const H = set.hole; return (V, o, opt = {}) => { const i = set.P.length, g = opt.hole ? set.mesh.hole(i, V, opt) : V ? set.mesh.slab(i, V, opt) : set.mesh.flat(i, -PAD, -PAD, set.R[0] + PAD, set.tall + PAD), p = { i, ...g, dz: 0, vz: 0, ax: 0, ay: 0, wx: 0, wy: 0, ux: 0, uy: 0, vx: 0, vy: 0, q: null, w: [0, 0, 0], fl: 0, vf: 0, gold: 0, sc: 1, vs: 0, dark: 0, fall: 0, dead: 0, rise: 0, loose: 0, th: TH, rest: { z: 0, tx: 0, ty: 0, rot: 0, ox: 0, oy: 0, dim: 0, flip: 0 }, far: Math.hypot(g.c[0] - H[0], g.c[1] - H[1]), layer: 0, ...o }; if (p.on) (p.on.kids ||= []).push(p); set.P.push(p); return p; }; }
   // 疊在別塊紙上面的一塊，或挖在上面的一個洞。on 是底下那一塊，沒有就是底下那張平的紙
   kid(set, q, r, on) {
-    const { x, y, w, h } = q, add = this.maker(set), low = Math.min(w, h), seed = hash(Math.round(q.y), Math.round(q.x), 9), base = { on, fix: set.pin ?? (on?.fix || 0), layer: (on ? 1 : 0) + (q.shape === 'knob' ? 1 - (on ? 1 : 0) : 0), seed }; let V = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    const { x, y, w, h } = q, add = this.maker(set), low = Math.min(w, h), seed = hash(Math.round(q.y), Math.round(q.x), 9), base = { on, fix: set.pin ?? (on?.fix || 0), layer: q.tok.includes('lid') ? 0 : (on ? 1 : 0) + (q.shape === 'knob' ? 1 - (on ? 1 : 0) : 0), seed }; let V = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    if (set.neat) { const th = THIN[q.shape] || q.tok.reduce((a, k) => THIN[k] ?? a, 0) || 3; return q.shape === 'sky' || q.shape === 'floor' ? add(V, { ...base, role: 'hole', th: q.shape === 'floor' ? 5 : Math.min(10, low * .8 / K) }, { hole: 1, floor: q.shape === 'floor', bend: low < 14 ? .10 : .22, step: 3 }) : add(V, { ...base, role: q.shape === 'knob' ? 'knob' : 'item', after: q.shape === 'knob' ? 1 : 0, th }, { gap: 0, back: true, bend: q.shape === 'knob' || low < 20 ? .16 : .26, step: low < 20 ? 2 : 3 }); }
     if (q.shape === 'sky' || q.shape === 'floor') return add(V, { ...base, role: 'hole', th: q.shape === 'floor' ? 7 : Math.min(TH, low * .8 / K) }, { hole: 1, floor: q.shape === 'floor', bend: low < 5 ? .10 : low < 14 ? .12 : .30, step: 3 });
     if (low > 26 && r() < .85) { const c = r() < .62 ? r() < .5 ? 2 : 3 : r() < .5 ? 0 : 1, s = low * (.14 + .18 * r()), t = low * (.12 + .18 * r()), v = V[c], a = V[(c + 3) % 4], b = V[(c + 1) % 4], to = (p, d) => { const l = Math.hypot(p[0] - v[0], p[1] - v[1]); return [v[0] + (p[0] - v[0]) * d / l, v[1] + (p[1] - v[1]) * d / l]; }; V.splice(c, 1, to(a, Math.min(t, 15)), to(b, Math.min(s, 20))); }
     return add(V, { ...base, role: q.shape === 'knob' ? 'knob' : 'item', after: q.shape === 'knob' || q.tok.includes('left') || q.tok.includes('right') ? 1 : 0, th: low < 20 ? 7 : TH }, { gap: 0, back: true, bend: q.shape === 'knob' || low < 20 ? .22 : .52, step: low < 20 ? 2 : 3 });
   }
   // 擺在一張完整的紙上的幾塊（面板、提示、「現在」頁上的按鈕）。hole 是黑洞在哪，pin 是跟著上層的紙、不跟著頁面捲
-  *raft(list, { high, hole = [0, 0, 13], pin = 0 }, R = this.kit.R) {
-    const key = JSON.stringify([R[0], Math.round(high), list.map(shapeOf)]), old = this.sets.find(s => s.key === key); if (old) { this.sets = [old, ...this.sets.filter(s => s !== old)]; this.pose(old, list); return old; }
-    const set = { key, R: [...R], high, fy: 0, hole, P: [], mesh: new Mesh(), tall: high + 40, layers: 3, pin, raft: 1, items: [] }, r = rnd(53); this.maker(set)(null, { role: 'flat', layer: 2, th: 0, fix: pin });
+  *raft(list, { high, hole = [0, 0, 13], neat = 0 }, R = this.kit.R) {
+    const pin = 0, key = JSON.stringify([R[0], Math.round(high), neat, list.map(shapeOf)]), old = this.sets.find(s => s.key === key); if (old) { this.sets = [old, ...this.sets.filter(s => s !== old)]; this.pose(old, list); return old; }
+    const set = { key, R: [...R], high, fy: 0, hole, P: [], mesh: new Mesh(), tall: high + 40, layers: 3, pin, neat, raft: 1, items: [] }, r = rnd(53); this.maker(set)(null, { role: 'flat', layer: 2, th: 0, fix: pin });
     for (const q of list) { set.items.push(this.kid(set, q, r, q.par == null ? undefined : set.items[q.par])); yield; }
-    if (pin) for (let i = 0; i < 10; i++) { const s = 2.4 + 2.6 * r(), V = Array.from({ length: 5 }, (_, j) => { const a = j * TAU / 5 + (r() - .5) * .9, q = s * (.55 + .75 * r()); return [-60 - i * 9 + Math.cos(a) * q, -20 + Math.sin(a) * q]; }); this.maker(set)(V, { role: 'puff', sc: 0, life: 0, fix: pin, th: 3 }, { gap: 0, step: 9, back: true, bend: 0 }); }
+
     yield* this.seal(set, list); this.sets.unshift(set); while (this.sets.length > 3) this.gone(this.sets.pop()); return set;
   }
   // 排好順序、交給顯示卡。照上下排，螢幕外面的一次跳過；開關的鈕排在後面（底下的洞先挖好）；掉下去的排最後，裂開以後就不用畫了
@@ -276,41 +281,53 @@ export class Slabs {
   gone(s) { const { gl } = this.kit; gl.deleteVertexArray(s.va); gl.deleteBuffer(s.vb); gl.deleteBuffer(s.ib); gl.deleteTexture(s.tex); if (this.cur === s) this.cur = null; }
   // 每一塊平常的姿勢。內容變了（例如選了別天、下一站變成現在）就換一個姿勢，自己彈過去
   pose(set, all, now) {
-    all.forEach((q, i) => { const p = set.items[i]; if (!p || p.role === 'drop') return; const over = set.raft || p.on, o = { z: 0, tx: 0, ty: 0, rot: (p.seed - .5) * .014, ox: 0, oy: 0, dim: 0, flip: 0, gold: 0 }, s = p.seed > .5 ? 1 : -1, tok = q.tok.includes('day') && q.on ? [...q.tok, 'black'] : q.tok.includes('tab') && q.on ? [...q.tok, 'on'] : q.tok;
+    all.forEach((q, i) => { const p = set.items[i]; if (!p || p.role === 'drop') return; if (set.neat) return this.tidy(p, q, now); const over = set.raft || p.on, o = { z: 0, tx: 0, ty: 0, rot: (p.seed - .5) * .014, ox: 0, oy: 0, dim: 0, flip: 0, gold: 0 }, s = p.seed > .5 ? 1 : -1, tok = q.tok.includes('day') && q.on ? [...q.tok, 'black'] : q.tok.includes('tab') && q.on ? [...q.tok, 'on'] : q.tok;
       for (const k of tok) { const d = over ? REST[k] : POSE[k] || REST[k]; if (!d) continue; if (over ? /^(sec|pri|chip|day|card|dot|go)$/.test(k) : /^(time|stop|day|tab|row|tile|ink|sec|pri|chip)$/.test(k)) { o.tx += (d.tx || 0) * s; o.ty += (d.ty || 0) * (k === 'stop' || k === 'row' ? s : 1); o.z += d.z || 0; if (d.flip) o.flip = 1; if (d.gold) o.gold = 1; if (k === 'tile') o.z += Math.round((p.seed * 7919 % 1 - .5) * 12); continue; } if (d.lean) { const l = p.far || 1; o.tx += (set.hole[0] - p.c[0]) / l * -.05; o.ty += .13 * Math.sign(p.c[1] - set.hole[1]) * -1; o.rot *= 2; } for (const [a, v] of Object.entries(d)) if (a === 'dim' || a === 'gold' || a === 'flip') o[a] = v; else if (a !== 'lean') o[a] += v; }
       if (over && q.on && tok.some(k => k === 'chip' || k === 'day')) { o.flip = 1; o.z = 14; } if (tok.includes('dot')) { if (tok.includes('now')) { o.gold = 1; o.z = 9; } else if (tok.includes('fix')) { o.flip = 1; o.z = 8; } else if (/done|skip/.test(tok)) { o.z = 1.5; o.dim = .22; } }
-      if (q.pose) Object.assign(o, q.pose); { const w = tok.includes('left') || tok.includes('right') ? 100 : 200, l = w / p.hw; if (!over && l < 1) { o.tx *= l; o.rot *= l; if (w === 100) o.z += (1 - l) * 10; } } if (over && p.role === 'hole') o.rot = o.tx = o.ty = 0; if (over && p.role === 'item') { const lean = Math.min(1, 74 / Math.max(p.hw, 1)); o.tx *= lean; o.rot *= lean; } if (q.off) { o.z = over ? p.role === 'hole' ? 0 : p.role === 'knob' ? 2 : 1.2 : -2; o.flip = q.pose?.flip && p.role === 'knob' ? 1 : 0; o.gold = 0; o.tx *= .3; o.ty *= .3; o.dim = Math.max(o.dim, .05); } if (q.down && over && p.role === 'item') { o.z = Math.min(o.z, 3); o.tx *= .25; o.ty *= .25; } p.press = over ? Math.max(0, o.z - 2.2) / .62 : 21; const was = p.rest; p.rest = o; if (now) { p.fl = o.flip; p.gold = o.gold; p.sc = o.sc ?? 1; } else if (['z', 'flip', 'gold', 'ox', 'oy', 'sc', 'tx', 'ty', 'rot', 'dim'].some(k => was[k] !== o[k])) { if (p.role === 'knob') p.ux += was.ox - o.ox; p.dz += was.z - o.z; p.ax += was.tx - o.tx; p.ay += was.ty - o.ty; p.live = 1; } });
+      if (q.pose) Object.assign(o, q.pose); { const w = tok.includes('left') || tok.includes('right') ? 100 : 200, l = w / p.hw; if (!over && l < 1) { o.tx *= l; o.rot *= l; if (w === 100) o.z += (1 - l) * 10; } } if (over && p.role === 'hole') o.rot = o.tx = o.ty = 0; if (over && p.role === 'item') { const lean = Math.min(1, 74 / Math.max(p.hw, 1)); o.tx *= lean; o.rot *= lean; } if (q.off) { o.z = over ? p.role === 'hole' ? 0 : p.role === 'knob' ? 2 : 1.2 : -2; o.flip = q.pose?.flip && p.role === 'knob' ? 1 : 0; o.gold = 0; o.tx *= .3; o.ty *= .3; o.dim = Math.max(o.dim, .05); } if (q.down && over && p.role === 'item') { o.z = Math.min(o.z, 3); o.tx *= .25; o.ty *= .25; } p.press = over ? Math.max(0, o.z - 2.2) / .62 : 21; this.settle_(p, o, now); });
     if (now) { for (const p of set.P) if (p.role === 'frag') p.fl = p.rest.flip; set.stale = 1; }      // 只有換了姿勢的塊會動，影子跟著它算就好，不用整頁重來
   }
+
+  // 摺紙用的姿勢：都是平平整整的，只有紙舌翹起來
+  tidy(p, q, now) {
+    const o = { z: 0, tx: 0, ty: 0, rot: 0, ox: 0, oy: 0, dim: 0, flip: 0, gold: 0 }; let h = 0; for (const k of q.tok) { const d = FLAP[k]; if (d) for (const a in d) if (a === 'hinge') h = d[a]; else o[a] = d[a]; } if (q.tok.includes('dot')) { if (q.tok.includes('fix')) o.flip = 1; else if (/done|skip/.test(q.tok)) { o.z = 1; o.dim = .22; } } if (q.pose) Object.assign(o, q.pose);
+    if (q.on && h) { o.flip = 1; h = .035; } if (q.off) { h = 0; o.z = p.role === 'hole' ? 0 : p.role === 'knob' ? 2 : .5; o.flip = q.pose?.flip && p.role === 'knob' ? 1 : 0; o.gold = 0; o.dim = p.role === 'hole' ? 0 : .04; } if (q.down) { h *= .12; o.z = Math.min(o.z, 2); }
+    if (h) { o.ty = Math.min(h, 4.2 / p.hh); o.z = p.hh * o.ty + .6; } p.hinge = !!h; p.press = Math.max(0, o.z - 2.2) / .62; this.settle_(p, o, now);
+  }
+  settle_(p, o, now) { const was = p.rest; p.rest = o; if (now) { p.fl = o.flip; p.gold = o.gold; p.sc = o.sc ?? 1; } else if (['z', 'flip', 'gold', 'ox', 'oy', 'sc', 'tx', 'ty', 'rot', 'dim'].some(k => was[k] !== o[k])) { if (p.role === 'knob') p.ux += was.ox - o.ox; p.dz += was.z - o.z; p.ax += was.tx - o.tx; p.ay += was.ty - o.ty; p.live = 1; } }
 
   /* ----- 換到這一頁、每一格 ----- */
   enter(set) { if (this.cur === set) return; this.cur = set; for (const p of set.P) { p.dz = p.vz = p.ax = p.ay = p.wx = p.wy = p.ux = p.uy = p.vx = p.vy = p.fall = p.dead = p.rise = p.loose = p.dark = 0; p.q = null; p.w = [0, 0, 0]; p.live = 0; p.down = null; if (p.role !== 'puff') p.sc = p.rest.sc ?? 1; } set.stale = 1; }
   // 換頁：x 從 0 到 1。into 是裂開來，不然是合起來。離洞近的先裂，合的時候遠的先合
   opened(x, into) { this.gate = x == null ? null : { x, into }; }
-  open(p, set) { const g = this.gate; if (!g) return 1; const d = Math.min(p.fix ? .9 : p.far / set.far, 1); if (g.into) { const x = sat((g.x - .40 * d) / .57); return p.role === 'drop' ? x : back1(x ** 1.7); } const x = (g.x - .03 - .20 * (1 - d)) / .70; return 1 - io(x); }
+  open(p, set) { const g = this.gate; if (!g) return 1;
+    // 摺紙頁：紙還平平蓋著的時候底下先挖開，再掀起來；離開時紙先躺回去，洞才合上
+    if (set.neat) { const h = p.role === 'hole'; return p.role === 'flat' ? 1 : g.into ? h ? ss(0, .30, g.x) : back1(sat((g.x - .20) / .78) ** 1.6) : h ? 1 - ss(.62, .96, g.x) : 1 - io(sat(g.x / .68)); }
+    const d = Math.min(p.fix ? .9 : p.far / set.far, 1); if (g.into) { const x = sat((g.x - .40 * d) / .57); return p.role === 'drop' ? x : back1(x ** 1.7); } const x = (g.x - .03 - .20 * (1 - d)) / .70; return 1 - io(x); }
   put(set, p) {
     const D = set.data, R = p.rest, o = this.open(p, set), k = sat(o), i = p.i, at = (j, a, b, c, d) => { const n = (((i >> 9) * ROWS + j) * W + (i & (W - 1))) * 4; D[n] = a; D[n + 1] = b; D[n + 2] = c; D[n + 3] = d; }, [X, Y] = this.H;
     let x = p.c[0], y = p.c[1], z = 0, q, sc = p.sc, dark = p.dark + R.dim * k;
     if (p.role === 'drop') { const e = o, h = p.i * 1.7, u = X - x, v = Y - y, l = Math.hypot(u, v) || 1, g = p.suck ? e * e : Math.min(1, 70 * e * e / l); x += u * g + 9 * Math.sin(h) * e; y += v * g + 9 * Math.cos(h) * e; z = 5 * Math.sin(Math.min(e * 5, 3.1416)) - 210 * e * e; q = mul(axis(Math.sin(h), Math.cos(h * 1.3), .4, e * e * 3.2), [0, 0, 0, 1]); sc = e >= 1 ? 0 : 1 - (p.suck ? .92 : .55) * e * e; dark = sat(e * e * 1.15); }
     else {
-      x += R.ox * k + p.ux; y += R.oy * k + p.uy; const f = p.fl * ss(.1, .95, k), hop = this.gate?.into ? 7 * Math.sin(Math.PI * k) : 0; z = R.z * o + p.dz + hop + 30 * Math.sin(Math.PI * f) - 120 * p.rise * p.rise;
+      x += R.ox * k + p.ux; y += R.oy * k + p.uy; const f = p.fl * ss(.1, .95, k), hop = this.gate?.into && !(set.neat && p.role === 'hole') ? 7 * Math.sin(Math.PI * k) : 0; z = R.z * o + p.dz + hop + 30 * Math.sin(Math.PI * f) - 120 * p.rise * p.rise;
       q = mul(lean(R.tx * o + p.ax, R.ty * o + p.ay), axis(0, 0, 1, R.rot * k)); if (p.q0) q = mul(q, p.q0); if (f) q = mul(q, axis(1, 0, 0, Math.PI * f)); if (p.q) q = mul(p.q, q); if (p.role === 'chip' || p.role === 'flow' || p.role === 'puff') sc *= k; sc *= 1 - .55 * p.rise; dark = Math.max(dark, p.rise);
       if (p.fall > 0) { const e = p.fall, a = e * 2.6, u = x - X, v = y - Y; x = X + (u * Math.cos(a) - v * Math.sin(a)) * (1 - e); y = Y + (u * Math.sin(a) + v * Math.cos(a)) * (1 - e); z -= 60 * e; sc *= 1 - e; dark = Math.max(dark, e * e); } if (p.dead > 0) sc = 0;
     }
     if (p.role === 'hole') sc *= k; if (p.on) { const a = p.on, g = turn(a.Q, [x - a.c[0], y - a.c[1], z]); x = a.at[0] + g[0] * a.S; y = a.at[1] + g[1] * a.S; z = a.at[2] + g[2] * a.S; q = mul(a.Q, q); sc *= a.S; dark = Math.max(dark, a.D); } p.Q = q; p.S = sc; p.D = dark;
     at(0, x, y, z, k < 1 && p.role !== 'drop' ? o : 1); if (p.role === 'drop') at(0, x, y, z, Math.min(o * 3, 1)); at(1, ...q); at(2, p.c[0], p.c[1], p.loose, dark); at(3, sc, p.gold * k, (p.fix || 0) + 2 * p.layer, p.th); p.at = [x, y, z]; p.moved = 1;
   }
-  // H：洞現在在哪（頁面上的位置）。calm：減少動態效果
-  step(dt, H, calm) {
-    const set = this.cur; if (!set) return; this.H = H; this.t += calm ? 0 : dt; this.dt = dt; const n = Math.max(1, Math.ceil(dt / .009)), h = dt / n, hot = [], pull = this.pull || 0;
+  // H：洞現在在哪（頁面上的位置）。calm：減少動態效果。amb：平常自己在動的（白線、碎屑）走多少時間，停下來是 0
+  step(dt, H, calm, amb = dt) {
+    const set = this.cur; if (!set) return; this.H = H; this.t += calm ? 0 : amb; this.dt = dt; const n = Math.max(1, Math.ceil(dt / .009)), h = dt / n, hot = [], pull = this.pull > .006 ? this.pull : 0;      // 拉力小到看不出來就當沒有，不然洞邊的碎片每一格都被叫醒，影子一直重算
+   
     for (const p of set.P) {
       if (p.role === 'drop') continue; const goal = p.rest.gold || 0; if (Math.abs(p.gold - goal) > .001) { p.gold += clamp(goal - p.gold, -dt * 2.5, dt * 2.5); hot.push(p); }
-      if (p.role === 'flow') { this.drift(p, dt); continue; } if (p.role === 'puff') { if (p.life > 0) this.puffing(p, dt); continue; }
-      const idle = !calm && p.near > 0 && p.role === 'frag', far = Math.hypot(p.c[0] + p.ux - H[0], p.c[1] + p.uy - H[1]); if (pull > 0 && p.role !== 'item' && far < 60 + 190 * pull) p.live = 1; if (this.haul && far < 260 && !set.raft) p.live = 1;
+      if (p.role === 'flow') { if (amb > 0) this.drift(p, amb); continue; } if (p.role === 'puff') { if (p.life > 0) this.puffing(p, dt); continue; }
+      const idle = !calm && amb > 0 && p.near > 0 && p.role === 'frag', far = Math.hypot(p.c[0] + p.ux - H[0], p.c[1] + p.uy - H[1]); if (pull > 0 && p.role !== 'item' && far < 60 + 190 * pull) p.live = 1; if (this.haul && far < 260 && !set.raft) p.live = 1;
       if (p.live || p.down) { for (let i = 0; i < n; i++) this.move(p, h, H, pull, calm); hot.push(p); } if (idle) { const k = p.near; p.bob = 1; p.dz0 = Math.sin(this.t * .7 + p.i * 2.1) * 2.6 * k; } if (p.bob || p.live || p.down) p.soft = 1;
     }
     // 只重寫有動的那幾塊
-    if (this.gate || set.stale) { for (const p of set.P) this.put(set, p); set.all = 1; } else for (const p of set.P) if (p.soft || p.role === 'flow' || p.life > 0 || p.on?.moved || hot.includes(p)) { if (p.dz0) { p.dz += p.dz0; p.ax += p.dz0 * .012; this.put(set, p); p.dz -= p.dz0; p.ax -= p.dz0 * .012; } else this.put(set, p); p.soft = 0; }
+    if (this.gate || set.stale) { for (const p of set.P) this.put(set, p); set.all = 1; } else for (const p of set.P) if (p.soft || p.role === 'flow' && amb > 0 || p.life > 0 || p.on?.moved || hot.includes(p)) { if (p.dz0) { p.dz += p.dz0; p.ax += p.dz0 * .012; this.put(set, p); p.dz -= p.dz0; p.ax -= p.dz0 * .012; } else this.put(set, p); p.soft = 0; }
     if (this.gate) this.was = 1; else if (this.was) { this.was = 0; set.stale = 1; for (const p of set.P) this.put(set, p); }
     set.fresh = 1; for (const p of set.P) p.moved = 0; this.busy = hot.length > 0;
     // 影子：整頁重算分成幾格做，平常只算有動到的那附近
@@ -321,7 +338,7 @@ export class Slabs {
   move(p, h, H, pull, calm) {
     const item = /item|bit|knob|hole/.test(p.role), R = p.rest; if (p.dead > 0) { if ((p.dead -= h) <= 0) { p.dead = 0; p.fall = 0; p.rise = 1; p.ux = p.uy = p.vx = p.vy = 0; p.q = null; p.w = [0, 0, 0]; p.loose = 0; } return; } if (p.fall > 0) { if ((p.fall += h / .42) >= 1) { p.fall = 1; p.dead = 1.8 + 2 * hash(p.i, this.t); } return; } if (p.rise > 0) p.rise = Math.max(0, p.rise - h / 1.1);
     // 往下沉、往手指那邊歪，放開彈回來
-    let z = 0, tx = 0, ty = 0; const f = p.down; if (f) { const a = clamp((f[0] - p.c[0]) / p.hw, -1, 1), b = clamp((f[1] - p.c[1]) / p.hh, -1, 1), d = p.press ?? 21; z = -d * .62; tx = -a * d * .62 / Math.max(p.hw, 26); ty = -b * d * .55 / Math.max(p.hh, 26); if (p.press < 21) { tx *= .35; ty *= .35; } }
+    let z = 0, tx = 0, ty = 0; const f = p.down; if (f) { const a = clamp((f[0] - p.c[0]) / p.hw, -1, 1), b = clamp((f[1] - p.c[1]) / p.hh, -1, 1), d = p.press ?? 21; z = -d * .62; tx = -a * d * .62 / Math.max(p.hw, 26); ty = -b * d * .55 / Math.max(p.hh, 26); if (p.press < 21) { tx *= .35; ty *= .35; } if (p.hinge) { z = .7 - R.z; tx = -a * .012; ty = -R.ty * .92; } }
     // 洞被拖過來：附近的紙往它那邊倒
     if (this.haul && item && !p.fix) { const a = H[0] - p.c[0], b = H[1] - p.c[1], l = Math.hypot(a, b) + 1, k = this.haul * Math.exp(-l * l / 26000); tx -= a / l * k * 9 / Math.max(p.hw, 20); ty -= b / l * k * 9 / Math.max(p.hh, 20); z -= 5 * k; }
     const w = f ? 26 : 19, c = calm ? 2 * w : f ? 26 : 7.5, s = (x, v, to) => (v += ((to - x) * w * w - v * c) * h, [x + v * h, v]); [p.dz, p.vz] = s(p.dz, p.vz, z); [p.ax, p.wx] = s(p.ax, p.wx, tx); [p.ay, p.wy] = s(p.ay, p.wy, ty);
@@ -366,45 +383,70 @@ export class Slabs {
   }
   // 紙和縫。view：只畫畫面上的一段（[從第幾列像素, 幾列]），給擺在別的紙上面的用，沒有紙的地方留空
   _sheets(set, v, pic, view) {
-    const { kit } = this, gl = kit.gl, [RW, RH] = set.R, up = v.up, at = [up, set.fy, RW + PAD * 2, set.tall + PAD * 2], h = v.hole, port = () => { if (view) { gl.viewport(0, -view[0], pic.w, pic.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, pic.w, view[1]); } }, all = P => { port(); return P.set('uC', h.x, h.y, h.M, h.inc).set('uTl', Math.cos(h.tilt), Math.sin(h.tilt), h.out, v.spin).tex('uPap', v.paper).tex('uOt', v.overInk).tex('uOp', v.overPrint).arr('uBx', 4, v.boxes).arr('uBy', 4, v.poses).tex('uPr', v.print).tex('uTx', v.words).tex('uGeo', v.geo).set('uAt', ...at).set('uLy', set.layers); };
+    const { kit } = this, gl = kit.gl, [RW, RH] = set.R, up = v.up, at = [up, set.fy, RW + PAD * 2, set.tall + PAD * 2], h = v.hole, port = () => { if (view) { gl.viewport(0, -view[0], pic.w, pic.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, pic.w, view[1]); } }, all = P => { port(); return overs(P, v).set('uC', h.x, h.y, h.M, h.inc).set('uTl', Math.cos(h.tilt), Math.sin(h.tilt), h.out, v.spin).set('uNe', set.neat || 0).tex('uPr', v.print).tex('uTx', v.words).tex('uGeo', v.geo).set('uAt', ...at).set('uLy', set.layers); };
     let P = this.P.slab.use(kit, pic); port(); gl.clearColor(0, 0, 0, view ? 0 : 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    all(P).tex('uSh', this.sh).tex('uLm', this.lm).set('uBd', v.band[0], v.band[1], v.wup, v.shift).set('uPl', ...v.tense).set('uAw', v.away, Math.sin(this.t * .11) * .10, Math.cos(this.t * .083) * .05).set('uRv', v.reveal).set('uTb', !view && set.items.some(p => p.fix) ? v.tabTop : 1e5);
+    all(P).tex('uSh', this.sh).tex('uLm', this.lm).set('uBd', v.band[0], v.band[1], v.wup, v.shift).set('uPl', ...v.tense).set('uAw', v.away, set.neat ? 0 : Math.sin(this.t * .11) * .10, set.neat ? .05 : Math.cos(this.t * .083) * .05).set('uRv', v.reveal).set('uTb', !view && set.items.some(p => p.fix) ? v.tabTop : 1e5);
     const list = this._span(set, up - 20, up + RH + 30); if (this.gate && set.drops.length) { const D = set.drops; list.push([D[0].from, D[D.length - 1].from + D[D.length - 1].count]); } this._run(set, P, [...list, set.knobs]);
     // 縫裡。掉下去的那幾塊，字浮在黑的上面，線要讓開
-    P = this.P.sky.use(kit, pic); const lo = new Float32Array(32); if (!view) set.items.filter(p => p.role === 'drop' && p.c[1] + p.hh > up - 20 && p.c[1] - p.hh < up + RH + 20).slice(0, 8).forEach((p, i) => lo.set([p.c[0] - p.hw, p.c[1] - p.hh, p.c[0] + p.hw, p.c[1] + p.hh], i * 4));
-    all(P).arr('uLo', 4, lo).set('uBd', v.band[0], v.band[1], v.wup, 0).set('uFw', this.t * .24, 1, near(h.M), v.reveal * (1 - sat(v.away * 1.6))); if (set.caps[1] > set.caps[0]) { P.set('uCap', set.pin ? 2 : 1); this._run(set, P, [set.caps]); } if (!view) P.set('uCap', 0).full(); gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST);
+    P = this.P.sky.use(kit, pic); const lo = new Float32Array(32); if (view) set.items.filter(p => p.role === 'item' && p.hh * 2 > 20 && p.c[1] + p.hh > up - 20 && p.c[1] - p.hh < up + RH + 20).slice(0, 8).forEach((p, i) => lo.set([p.c[0] - p.hw, p.c[1] - p.hh, p.c[0] + p.hw, p.c[1] + p.hh], i * 4)); else set.items.filter(p => p.role === 'drop' && p.c[1] + p.hh > up - 20 && p.c[1] - p.hh < up + RH + 20).slice(0, 8).forEach((p, i) => lo.set([p.c[0] - p.hw, p.c[1] - p.hh, p.c[0] + p.hw, p.c[1] + p.hh], i * 4));
+    all(P).arr('uLo', 4, lo).set('uBd', v.band[0], v.band[1], v.wup, 0).set('uFw', this.t * .24, set.neat ? 0 : 1, near(h.M), v.reveal * (1 - sat(v.away * 1.6))); if (set.caps[1] > set.caps[0]) { P.set('uCap', 1); this._run(set, P, [set.caps]); } if (!view) P.set('uCap', 0).full(); gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST);
   }
   // 把抹過鋸齒的結果搬出來
-  _settle(pic, to, w, h) { const { gl } = this.kit; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pic.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.f); if (gl.tiled) gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); if (gl.tiled) gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]); }
+  // 抹鋸齒的畫布只能原地搬，要放到別的高度就先搬進它自己的圖，再搬一次
+  _settle(pic, to, w, h, y = 0) { const { gl } = this.kit; if (y && pic.ms) { this._settle(pic, pic, w, h); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pic.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.f); gl.blitFramebuffer(0, 0, w, h, 0, y, w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST); return; } gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pic.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.f); if (gl.tiled) gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); gl.blitFramebuffer(0, 0, w, h, 0, y, w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST); if (gl.tiled) gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]); }
   // v：這一格的數值（見 universe.js 的 chips）；to：畫到哪
   draw(set, v, to) {
     const { kit } = this, h = v.hole; this._shade(set, v); const pic = this.board() || this._own(); this._sheets(set, v, pic); this._settle(pic, pic, pic.w, pic.h);
-    const P = this.P.last.use(kit, to).set('uC', h.x, h.y, h.M, h.inc).set('uTl', Math.cos(h.tilt), Math.sin(h.tilt), h.out, v.spin).tex('uPap', v.paper).tex('uOt', v.overInk).tex('uOp', v.overPrint).arr('uBx', 4, v.boxes).arr('uBy', 4, v.poses); rafts(P, v).tex('uGeo', v.geo).tex('uT', pic).set('uEt', v.eat, v.dim, v.leaf).set('uRaw', to ? 1 : 0).full();
+    overs(this.P.last.use(kit, to), v).set('uC', h.x, h.y, h.M, h.inc).set('uTl', Math.cos(h.tilt), Math.sin(h.tilt), h.out, v.spin).tex('uGeo', v.geo).tex('uT', pic).set('uEt', v.eat, v.dim, v.leaf).set('uRaw', to ? 1 : 0).full();
   }
   _upload(set, d = set.data) { const { gl } = this.kit; gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(gl.TEXTURE_2D, set.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, set.rows, gl.RGBA, gl.FLOAT, d); }
 }
 
 /* ───── 擺在一張完整的紙上的幾塊 ───── */
-// 面板上的按鈕、提示、「現在」頁上斷成兩半的那一條。平常畫一次存起來，有東西動了才重畫，最後疊到那張紙上（world.js 的 raft_）
+// 按鈕、輸入框、提示、「現在」頁上斷成兩半的那一條。畫好存成一長條（跟著紙捲，不用重畫），有東西動了才重畫那幾列，最後疊到那張紙上（world.js 的 raft_）
+// 面板和提示共用一張：提示在最上面 SLIP_ 那麼高，下面是面板
+const SLIP_ = 220;
+export class Deck {
+  constructor(kit) { this.kit = kit; this.t = null; }
+  get k() { return this.kit.h / this.kit.R[1]; }
+  get base() { return Math.ceil(SLIP_ * this.k); }
+  room(n) { const { kit } = this, h = this.base + n, t = this.t; if (t && t.w === kit.w && t.h >= h) return false; t?.gone(); this.t = fbo(kit.gl, 'rgba8', kit.w, h); return true; }
+}
 export class Raft {
-  // 有幾塊、在畫面上的哪一段才畫。rise 從 0 到 1 是從紙上掀起來，sink 是躺回去
-  constructor(kit, slabs, pin = 0) { this.kit = kit; this.S = new Slabs(kit, slabs.board, slabs.P); this.from = slabs; this.pin = pin; this.box = [0, 0, 0, 0]; this.t = null; this.k = 1; this.dirty = 0; this.list = []; this.n = 0; this.rise = 1; this.sink = 0; this.for = null; }
+  // slot：0 頁面上的、1 面板上的、2 提示。rise 從 0 到 1 是從紙上掀起來，sink 是躺回去
+  constructor(kit, slabs, slot = 0, deck = null) { this.kit = kit; this.S = new Slabs(kit, slabs.board, slabs.P); this.from = slabs; this.slot = slot; this.deck = deck; this.own = null; this.box = [0, 0, 0, 0]; this.rows = [0, 1]; this.k = 1; this.list = []; this.n = 0; this.rise = 1; this.sink = 0; this.for = null; this.off = 0; this.a = this.b = this.w0 = 0; this.hot = null; this.all = 0; this.drawn = 0; }
   get on() { return this.list.length > 0; }
-  get busy() { return this.on && this.near_ && (this.S.busy || this.puffs || !!this.S.gate || this.dirty > 1); }
-  // list：有哪幾塊（read.js 的 shards）。y0 y1：畫面上從哪到哪會看到；fy：裡面捲了多少（清單上的位置減掉它才是螢幕上的）
-  set(list, { high, hole, y0 = 0, y1 = this.kit.R[1], fy = 0, up = 0, calm }) {
-    const was = this.on; this.list = list; this.span = [y0, y1, Math.min(...list.map(q => q.y)) - 34, Math.max(...list.map(q => q.y + q.h)) + 46]; this.dirty = 2; if (!list.length) { this.box = [0, 0, 0, 0]; this.S.gate = null; return; } if (!was) { this.rise = this.pin || calm ? 1 : 0; this.sink = 0; this.k = 1; } const g = this.S.raft(list, { high, hole, pin: this.pin }); let r; do r = g.next(); while (!r.done); this.S.enter(this.now = r.value); this.now.fy = fy; this.up = up; this.look();
+  get t() { return this.deck ? this.deck.t : this.own; }
+  get busy() { return this.on && this.near_ && (this.S.busy || this.live || !!this.S.gate || !!this.all || !!this.hot || this.b <= this.a); }
+  // list：有哪幾塊（read.js 的 shards）。y0 y1：畫面上從哪到哪會看到；off：紙捲了多少（清單上的位置減掉它才是螢幕上的）；mark：印的字換過沒有
+  set(list, { high, hole, y0 = 0, y1 = this.kit.R[1], off = 0, neat = 0, mark = 0, calm } = {}) {
+    const was = this.on; this.list = list; if (!list.length) { this.box = [0, 0, 0, 0]; this.S.gate = null; this.a = this.b = 0; this.near_ = false; this.now = null; this.S.cur = null; return; } this.view = [y0, y1]; this.span = [Math.max(0, Math.min(...list.map(q => q.y)) - 34), Math.max(...list.map(q => q.y + q.h)) + 46]; if (!was) { this.rise = this.slot || calm ? 1 : 0; this.sink = 0; this.k = 1; }
+    const g = this.S.raft(list, { high, hole, neat }), old = this.now; let r; do r = g.next(); while (!r.done); this.now = r.value; this.S.enter(this.now); if (old !== this.now || mark !== this.mark) this.all = 1; this.mark = mark; this.live = this.now.P.some(p => p.live); this.off = off; this.look();
   }
-  // 現在畫面上看得到的是哪一段
-  look() { const [a, b, c, d] = this.span, o = this.pin ? this.now.fy : this.up; this.see = [Math.max(0, a, c - o), Math.min(this.kit.R[1], b, d - o)]; this.near_ = this.see[1] > this.see[0] + 2; if (!this.near_) this.box = [0, 0, 0, 0]; }
-  leave(calm) { if (this.on && !this.pin) { this.sink = 1e-4; if (calm) this.drop(); } }
-  drop() { if (!this.pin) { this.set([], {}); this.for = null; } }
-  step(dt, H, up, calm) { if (!this.on) return; const S = this.S; S.up = up; if (!this.pin && this.up !== up) { this.up = up; this.look(); this.dirty = 2; } if (this.sink > 0) { this.sink = Math.min(1, this.sink + dt / .30); S.opened(this.sink, false); this.k = Math.min(1, (1 - this.sink) * 6); } else if (this.rise < 1) { this.rise = Math.min(1, this.rise + dt / .62); S.opened(this.rise < 1 ? this.rise : null, true); this.dirty = 2; } S.step(dt, this.pin ? [H[0], H[1] + this.now.fy, H[2]] : [H[0], H[1] + up, H[2]], calm); this.puffs = this.now.P.some(p => p.role === 'puff' && p.life > 0); if (S.busy || this.puffs || S.gate) this.dirty = 2; else if (!calm && this.now.caps[1] > this.now.caps[0] && ++this.n % 2 === 0) this.dirty = Math.max(this.dirty, 1); }
-  press(x, y) { return this.on ? this.S.press(x, y) : null; }
-  let() { this.S.let(); }
-  draw(v) {
-    if (!this.on || !this.dirty || !this.near_) return; this.dirty--; const { kit, S } = this, gl = kit.gl, k = kit.h / kit.R[1], a = clamp(Math.floor(this.see[0] * k), 0, kit.h - 8), b = clamp(Math.ceil(this.see[1] * k), a + 8, kit.h), n = Math.min(kit.h, Math.ceil((b - a) / 64) * 64);
-    if (!this.t || this.t.w !== kit.w || this.t.h !== n) { this.t?.gone(); this.t = fbo(gl, 'rgba8', kit.w, n); } S._shade(this.now, { ...v, now: true }); const pic = S.board() || this.from._own(); S._sheets(this.now, v, pic, [a, b - a]); gl.bindFramebuffer(gl.FRAMEBUFFER, this.t.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); S._settle(pic, this.t, kit.w, b - a); this.box = [0, a / k, kit.R[0], (a + n) / k]; this.drawn = (this.drawn || 0) + 1;
+  // 現在畫面上看得到的是哪幾列（那一長條上的像素）
+  look() { const k = this.kit.h / this.kit.R[1], [a, b] = this.span, [y0, y1] = this.view; this.lo = Math.floor(a * k); this.hi = Math.ceil(b * k); this.see = [Math.max(this.lo, Math.floor((this.off + y0) * k)), Math.min(this.hi, Math.ceil((this.off + y1) * k))]; this.near_ = this.see[1] > this.see[0] + 2; this.place(); }
+  place() { const k = this.kit.h / this.kit.R[1], H = this.t?.h || 1, o = (this.deck && this.slot === 1 ? this.deck.base : 0) - this.w0; if (!this.near_ || this.b <= this.a) { this.box = [0, 0, 0, 0]; return; } this.box = [0, this.a / k - this.off, this.kit.R[0], this.b / k - this.off]; this.rows = [(this.a + o) / H, (this.b + o) / H]; }
+  scroll(off) { if (this.off === off) return; this.off = off; if (this.on) this.look(); }
+  leave(calm) { if (this.on && !this.slot) { this.sink = 1e-4; if (calm) this.drop(); } }
+  drop() { if (!this.slot) { this.set([]); this.for = null; } }
+  // H：洞在這張紙上的哪裡。amb：黑縫裡的線走多快（停下來就是 0）
+  step(dt, H, off, calm, amb = dt) {
+    if (!this.on) return; const S = this.S, k = this.kit.h / this.kit.R[1]; S.up = this.off; this.scroll(off); S.up = off;
+    if (this.sink > 0) { this.sink = Math.min(1, this.sink + dt / .30); S.opened(this.sink, false); this.k = Math.min(1, (1 - this.sink) * 6); this.all = 1; } else if (this.rise < 1) { this.rise = Math.min(1, this.rise + dt / .62); S.opened(this.rise < 1 ? this.rise : null, true); this.all = 1; }
+    S.step(dt, H, calm, amb); this.live = this.now.P.some(p => p.live || p.down); if (S.gate) this.all = 1; else if (S.spot) { const a = Math.floor((S.spot[1] - 8) * k), b = Math.ceil((S.spot[3] + 8) * k); this.hot = this.hot ? [Math.min(a, this.hot[0]), Math.max(b, this.hot[1])] : [a, b]; } if (!calm && amb > 0 && !this.now.neat && this.now.caps[1] > this.now.caps[0] && ++this.n % 2 === 0) this.all = 1;
   }
-  gone() { for (const s of [...this.S.sets]) this.S.gone(s); this.S.sets = []; this.t?.gone(); this.t = null; this.list = []; }
+  press(x, y) { if (!this.on || y < this.view[0] || y > this.view[1]) return null; const p = this.S.press(x, y); if (p) this.live = true; return p; }
+  let() { if (this.S.held) this.live = true; this.S.let(); }
+  get wants() { return this.on && this.near_ && (this.all || this.hot || this.S.jobs.length || this.a > this.see[0] || this.b < this.see[1]); }
+  // more：看得到的都好了以後，再往上下先多畫幾列，捲過去就不用等
+  draw(v, more = 0) {
+    if (!this.on || !this.near_) return false; const { kit, S } = this, k = kit.h / kit.R[1], [s0, s1] = this.see, n = this.hi - this.lo, most = this.slot === 2 ? this.deck.base : Math.min(n, Math.floor(kit.h * 2.2));
+    if (this.deck) { if (this.deck.room(this.slot === 1 ? most : 0)) for (const r of this.deck.all) r.all = 1; } else if (!this.own || this.own.w !== kit.w || this.own.h < most || this.own.h > most * 3 + 400) { this.own?.gone(); this.own = fbo(kit.gl, 'rgba8', kit.w, Math.ceil(most / 64) * 64); this.all = 1; }
+    if (this.all) this.a = this.b = s0; if (s0 < this.w0 || s1 > this.w0 + most || this.w0 < this.lo) { this.w0 = Math.round(clamp(s0 - (most - (s1 - s0)) * .3, this.lo, Math.max(this.lo, this.hi - most))); this.a = this.b = s0; } if (this.b <= s0 || this.a >= s1) this.a = this.b = s0;
+    const list = [], end = Math.min(this.hi, this.w0 + most); if (this.hot && !this.all) { const a = Math.max(this.hot[0], this.a), b = Math.min(this.hot[1], this.b); if (b > a) list.push([a, b]); } if (this.a > s0) { list.push([s0, this.a]); this.a = s0; } if (this.b < s1) { list.push([this.b, s1]); this.b = s1; }
+    if (!list.length && more) { if (this.b < end) { const b = Math.min(end, this.b + more); list.push([this.b, b]); this.b = b; } else if (this.a > this.w0) { const a = Math.max(this.w0, this.a - more); list.push([a, this.a]); this.a = a; } } this.all = 0; this.hot = null; if (!list.length) { this.place(); return false; }
+    S._shade(this.now, { ...v, now: true }); const pic = S.board() || this.from._own(), base = (this.deck && this.slot === 1 ? this.deck.base : 0) - this.w0;
+    for (let [a, b] of list) while (a < b) { const m = Math.min(b - a, kit.h), up = a / k; S._sheets(this.now, { ...v, up, hole: { ...v.hole, y: v.hole.y - up } }, pic, [0, m]); S._settle(pic, this.t, kit.w, m, base + a); this.drawn += m / kit.h; a += m; } this.place(); return true;
+  }
+  gone() { for (const s of [...this.S.sets]) this.S.gone(s); this.S.sets = []; this.own?.gone(); this.own = null; this.list = []; }
 }

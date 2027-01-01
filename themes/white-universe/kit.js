@@ -115,7 +115,7 @@ export class Kit {
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }); if (!gl) throw new Error('這個瀏覽器沒有 WebGL2');
     gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear'); this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     const who = gl.getExtension('WEBGL_debug_renderer_info'); gl.tiled = /Apple|Adreno|Mali|PowerVR|Xclipse/.test(gl.getParameter(who ? who.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
-    this.c = canvas; this.time = 0; this.w = this.h = 1; this.R = [390, 844]; const r = rnd(77), d = new Uint8Array(256 * 256 * 4).map(() => r() * 256); this.noise = texture(gl, 'rgba8', 256, 256, d, { wrap: gl.REPEAT });
+    this.most = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 8192); this.c = canvas; this.time = 0; this.w = this.h = 1; this.R = [390, 844]; const r = rnd(77), d = new Uint8Array(256 * 256 * 4).map(() => r() * 256); this.noise = texture(gl, 'rgba8', 256, 256, d, { wrap: gl.REPEAT });
   }
   // w、h：畫布幾個像素；R：紙是幾個單位
   size(w, h, R) { this.w = w; this.h = h; this.R = R; if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; } }

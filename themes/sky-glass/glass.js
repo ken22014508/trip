@@ -233,12 +233,15 @@ SG.makeGlass = (G, { kinds = true } = {}) => {
   const row = (i, ...v) => { let o = i * COLS * 4; tab.fill(0, o, o + COLS * 4); for (const q of v) { if (q) tab.set(q, o); o += 4; } };
   // 只抹後面沒有磨砂的那幾行字，其他地方用不到
   const soften = R => { if (!R.length) return; const o = X.Ha, W = o.w.w, H = o.w.h, go = u => { G.use(pSoft, o.w, u); gl.enable(gl.SCISSOR_TEST); for (const r of R) { const x0 = Math.max(0, Math.floor((r.x - r.w - 11) / G.W * W)), x1 = Math.min(W, Math.ceil((r.x + r.w + 11) / G.W * W)), y0 = Math.max(0, Math.floor((1 - (r.y + r.h + 11) / G.H) * H)), y1 = Math.min(H, Math.ceil((1 - (r.y - r.h - 11) / G.H) * H)); if (x1 > x0 && y1 > y0) { gl.scissor(x0, y0, x1 - x0, y1 - y0); G.tri(); } } gl.disable(gl.SCISSOR_TEST); o.swap(); }; go({ uS: { tex: X.T.t }, uGo: [1, 0], uTop: 1 }); go({ uS: { tex: o.r.t }, uGo: [0, 1], uTop: 0 }); };
+  const cover = (o, L) => { for (const b of L.wipe || []) { G.use(pWipe, o, { uAt: [b.x, b.y, b.w, b.h], uRr: Math.min(b.r ?? 34, b.w, b.h) }); quads(); } };
+  // 剪刀：只動 o 的這一塊。[左, 上, 右, 下]（點）
+  const snip = (o, [a, b, c, d]) => { const x0 = Math.max(0, Math.floor(a / G.W * o.w)), x1 = Math.min(o.w, Math.ceil(c / G.W * o.w)), y0 = Math.max(0, Math.floor((1 - d / G.H) * o.h)), y1 = Math.min(o.h, Math.ceil((1 - b / G.H) * o.h)); gl.scissor(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)); };
   let pOpen = null, openKey = ''; pSolid.rank = 0; pMain.rank = 2;
   X = {
     // 開場用哪一支：天氣或板子的種類變了就換一支
     open(w, ks) { const k = w + ':' + ks.join(''); if (k !== openKey) { openKey = k; pOpen = G.program('開場', '#define KINDS\n' + lean(w, ks)); pOpen.rank = 1; } }, get pOpen() { return pOpen; }, get full() { return pMain.ok; },
     // 畫布大小變了就叫一次
-    size() { for (const o of [X.F, X.T, X.FD, X.id]) G.free(o); if (kinds) { G.free(X.Ha?.r); G.free(X.Ha?.w); X.Ha = G.pair(G.canvas.width >> 2, G.canvas.height >> 2); } const w = G.canvas.width, h = G.canvas.height; X.F = G.target(w, h); X.T = G.target(w, h); X.FD = G.target(w >> 1, h >> 1); X.id = G.target(w, h, { ifmt: gl.RGBA8, near: true }); key = null; seen = 0; },
+    size() { for (const o of [X.F, X.T, X.FD, X.id, X.out]) G.free(o); X.out = null; X.kept = false; if (kinds) { G.free(X.Ha?.r); G.free(X.Ha?.w); X.Ha = G.pair(G.canvas.width >> 2, G.canvas.height >> 2); } const w = G.canvas.width, h = G.canvas.height; X.F = G.target(w, h); X.T = G.target(w, h); X.FD = G.target(w >> 1, h >> 1); X.id = G.target(w, h, { ifmt: gl.RGBA8, near: true }); key = null; seen = 0; },
     // 字以外的玻璃加進圖裡：圓環、按鈕
     solids(o, { ring, slabs = [] }, k = 1, hd = 1) { G.use(pSolid, o); add(() => { if (ring) { const R = ring[2] + ring[3] * 2.2 + 2; G.set(pSolid, { uAt: [ring[0], ring[1], R, R], uRing: ring, uBtn: [0, 0, 0, 0], uBq: [0, hd] }); quads(); } if (k > .05) for (const b of slabs) if (!b.hide) slab(o, sizeOf(b, k), hd); }); },
     ink,
@@ -260,9 +263,10 @@ SG.makeGlass = (G, { kinds = true } = {}) => {
     sides() { const d = new Float32Array(ROWS * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, Lt.r.f); gl.readPixels(0, 0, ROWS, 1, gl.RGBA, gl.FLOAT, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return owner.map((w, j) => d[j * 4 + 3] > .5 ? [(w.textContent?.trim().slice(0, 6) || w) + '#' + j, +d[j * 4].toFixed(2), +d[j * 4 + 2].toFixed(2)] : null).filter(Boolean); },
     // 字、圓環、按鈕畫好（F 是大的，T 是小字）。key 跟上一格一樣就不重畫；有水珠的時候 F 每格都要重畫，水珠才黏得在一起
     // layers：由下往上，每層 { big, small 大字小字（Word）, slabs 按鈕, rods 刻痕 [{ x, y, w }], type(圖) 另外畫的小字, wipe 這層的板子，會把底下的字蓋掉 }
+    // 只重畫 box 裡面的大字和水珠（沒人碰的時候，水珠自己在跑）。layers 跟上一格一樣
+    touch(box, { layers, ring, drops, fd }) { gl.enable(gl.SCISSOR_TEST); snip(X.F, box); layers.forEach((L, i) => { if (i) cover(X.F, L); if (!i || L.big?.length) ink(X.F, L.big || [], 1, false, i > 0); if (!i || L.slabs?.length) X.solids(X.F, { ring: i ? null : ring, slabs: L.slabs }, 1, 1); }); drops.drawDrops(X.F); if (fd) { snip(X.FD, box); X.apart(drops); } gl.disable(gl.SCISSOR_TEST); },
     draw({ key: k = null, layers, hard = 1, grow = 1, ring, drops }) {
       const same = k != null && k === key, wet = !!drops && drops.drops.length > 0; if (same && !wet && !X.had) return false; key = k;
-      const cover = (o, L) => { for (const b of L.wipe || []) { G.use(pWipe, o, { uAt: [b.x, b.y, b.w, b.h], uRr: Math.min(b.r ?? 34, b.w, b.h) }); quads(); } };
       layers.forEach((L, i) => { if (i) cover(X.F, L); if (!i || L.big?.length) ink(X.F, L.big || [], hard, false, i > 0); if (!i || L.slabs?.length) X.solids(X.F, { ring: i ? null : ring, slabs: L.slabs }, grow, hard); }); if (drops) drops.drawDrops(X.F); X.had = wet;
       if (!same) layers.forEach((L, i) => { if (i) cover(X.T, L); if (!i || L.small?.length) ink(X.T, L.small || [], 0, false, i > 0); if (L.type) L.type(X.T); if (L.rods?.length) add(() => { for (const r of L.rods) { G.use(pRod, X.T, { uAt: [r.x, r.y, r.w, 6], uRr: r.r || 1.1 }); quads(); } }); });
       if (!same && kinds) soften(layers.flatMap(L => (L.texts || []).filter(o => o.bare))); return true;
@@ -271,11 +275,15 @@ SG.makeGlass = (G, { kinds = true } = {}) => {
     apart(drops) { if (!drops && !X.fdOn) return; gl.bindFramebuffer(gl.FRAMEBUFFER, X.FD.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); X.fdOn = !!drops; if (drops) drops.drawDrops(X.FD); },
     // 最後的畫面。s：light { at, c, amb }、sky { V, E }、pane、cover 水幕、water 水幕多滿、night、dawn、fog、dusk 白天沒光了、hard、body
     // ring、liquid [中間偏多少, 往兩邊各多少, 是不是雨夜, 0]、lean 液面的方向、ink [r, g, b]、bubbles、anchor 沒寫範圍的小字從哪裡看
-    paint(s) {
+    // part：沒人碰的時候用。畫面留一份在 out，只重算 part 那幾塊（1 是整張），再整張搬到螢幕上。不給就直接畫在螢幕上
+    paint(s, part) {
       const L = s.light, nt = s.night || 0, dw = s.dawn || 0, dk = s.dusk || 0, bub = new Float32Array(32); (s.bubbles || []).forEach((b, i) => bub.set(b, i * 4));
-      if (kinds) { const dt = clamp((G.time - clock + 3600) % 3600, 0, .1); clock = G.time; gl.bindFramebuffer(gl.FRAMEBUFFER, Lt.w.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); G.use(pSide, Lt.w, { uV: { tex: s.sky.V.t }, uD: { tex: tabT }, uWas: { tex: Lt.r.t }, uDt: dt / .35 }); for (const g of groups) if (g.texts[1]) { G.set(pSide, { uI0: g.texts[0] }); gl.drawArraysInstanced(gl.POINTS, 0, 1, g.texts[1]); } Lt.swap(); }
-      G.pass(pMain.ok || !pOpen ? pMain : pOpen, null, { uF: { tex: X.F.t }, uV: { tex: s.sky.V.t }, uE: { tex: s.sky.E.t }, uT: { tex: X.T.t }, uHa: kinds ? { tex: X.Ha.r.t } : null, uLt: kinds ? { tex: Lt.r.t } : null, uD: { tex: tabT }, uId: { tex: X.id.t }, uSh: [clamp(-L.at[0], -.4, .4) * 8, 3 + 2.6 * clamp(L.at[1])], uM: { tex: s.pane.M.t }, uFd: { tex: X.FD.t }, uCov: { tex: (s.cover || G.blank).t }, uSun: L.at, uLit: L.c, uAmb: L.amb, uRing: s.ring || NORING, uLiq: s.liquid || [0, .001, 0, 0], uGr: s.lean || [0, 1], uHd: s.hard ?? 1, uBody: s.body ?? 1 - nt, uInk: [...(s.ink || SG.LEVEL.go), .02 + .16 * nt + .10 * dw], 'uBub[0]': { v4: bub }, uFx: [s.water || 0, nt, s.fog || 0, dw], uTx: s.anchor || [195, 100],
+      if (kinds && !s.quick) { const dt = clamp((G.time - clock + 3600) % 3600, 0, .1); clock = G.time; gl.bindFramebuffer(gl.FRAMEBUFFER, Lt.w.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); G.use(pSide, Lt.w, { uV: { tex: s.sky.V.t }, uD: { tex: tabT }, uWas: { tex: Lt.r.t }, uDt: dt / .35 }); for (const g of groups) if (g.texts[1]) { G.set(pSide, { uI0: g.texts[0] }); gl.drawArraysInstanced(gl.POINTS, 0, 1, g.texts[1]); } Lt.swap(); }
+      if (part && !X.out) X.out = G.target(G.canvas.width, G.canvas.height, { ifmt: gl.RGBA8, near: true }); if (part && !X.kept) part = 1; X.kept = !!part;
+      G.use(pMain.ok || !pOpen ? pMain : pOpen, part ? X.out : null, { uF: { tex: X.F.t }, uV: { tex: s.sky.V.t }, uE: { tex: s.sky.E.t }, uT: { tex: X.T.t }, uHa: kinds ? { tex: X.Ha.r.t } : null, uLt: kinds ? { tex: Lt.r.t } : null, uD: { tex: tabT }, uId: { tex: X.id.t }, uSh: [clamp(-L.at[0], -.4, .4) * 8, 3 + 2.6 * clamp(L.at[1])], uM: { tex: s.pane.M.t }, uFd: { tex: X.FD.t }, uCov: { tex: (s.cover || G.blank).t }, uSun: L.at, uLit: L.c, uAmb: L.amb, uRing: s.ring || NORING, uLiq: s.liquid || [0, .001, 0, 0], uGr: s.lean || [0, 1], uHd: s.hard ?? 1, uBody: s.body ?? 1 - nt, uInk: [...(s.ink || SG.LEVEL.go), .02 + .16 * nt + .10 * dw], 'uBub[0]': { v4: bub }, uFx: [s.water || 0, nt, s.fog || 0, dw], uTx: s.anchor || [195, 100],
         uTe: [.34 * nt + .34 * dw + .62 * dk, .50 * nt + .26 * dw + .62 * dk, .62 * nt + .24 * dw + .66 * dk], ...s.pane.uniforms() });
+      if (!part || part === 1) G.tri(); else { gl.enable(gl.SCISSOR_TEST); for (const q of part) { snip(X.out, q); G.tri(); } gl.disable(gl.SCISSOR_TEST); }
+      if (part) { const { w, h } = X.out; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, X.out.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     } };
   return X;
 };

@@ -2,22 +2,25 @@
 // 比工坊那份多的：圓環、換頁的水、太陽高度、圖示、面板裡面自己捲（超出面板的地方裁掉）、換內容時先留著舊畫面。
 //
 // const room = SG.dress(root, { box, w, sun });  root 是要裝飾的範圍（body），box 是放畫布的框（決定畫面多大）
+// 沒人碰、也沒有東西在動的時候會休息：一秒只畫 30 次（清晨 15 次），而且只重算有變的那幾塊；一碰就在下一格醒來（quiet、frame、doze）
 // room.on() / room.off()　打開／整個關掉　room.sky(w, [x, y])　天氣和太陽在哪　room.turn(done)　換頁的水　room.stop()　馬上結束換頁
 // 屬性跟 SPEC.md 的「核心程式」一樣，另外：data-ring="0~1"（圓環剩多少，顏色看 data-tone）、data-line（這行數字照自己畫的間距排）、data-inner（在板子裡面自己捲的那一層）
 (() => {
 'use strict';
 const SG = window.SG, { clamp, mix, ss, TAU } = SG, PI = Math.PI, still = matchMedia('(prefers-reduced-motion: reduce)');
-const KIND = { plate: 0, pill: 1, slot: 2, tank: 3, crack: 4, frame: 5, line: 6 }, BEVEL = { plate: 9, pill: 5.5, slot: 5, tank: 8, crack: 8, frame: 7, line: 1 }, TURN = 3.2, HOLD = .9;
+const KIND = { plate: 0, pill: 1, slot: 2, tank: 3, crack: 4, frame: 5, line: 6 }, BEVEL = { plate: 9, pill: 5.5, slot: 5, tank: 8, crack: 8, frame: 7, line: 1 }, TURN = 3.2, HOLD = .9, NAP = 900, BEAT = [1000 / 30, 1000 / 30, 1000 / 15];
 // 哪幾支程式只有某種天氣要用；換頁的水和化開的字開場用不到
 const ONLY = { 'sky-m0': [0], 'sky-c0': [0], 'sky-puff': [0], 'sky-knead': [0], 'sky-cau': [0], 'sky-m1': [1], 'sky-c1': [1], 'sky-lit': [1], 'sky-m2': [2], 'sky-c2': [2], 'sky-peak': [2], 'sky-air': [0, 2], '霧底': [1, 2], '霧珠': [1], '霜': [2], '霜的起伏': [2] }, FLOW = /^水：|^化開/, need = (w, open, full) => P => (P.name === '開場' ? P === open && !full : P.name !== '畫面' || !!full) && !FLOW.test(P.name) && (!ONLY[P.name] || ONLY[P.name].includes(w));
 SG.BIG = 30; SG.halfOf = (z, big = z >= SG.BIG) => big ? z * .0765 : z < 17 ? .20 + z * .046 : z * .058;
 SG.dress = (root, opt) => {
   const box = opt.box;
-  let cv = null, G, glass, sky, pane, type, film, FA, FB, on = false, ready = false, lost = false, raf = 0, last = 0, ver = 0, dirty = true, live = 0, k = 1, keepT = 0, based = false, stir, groups = [], turn = null, drawn = false, fade = 0, touched = 0, wetted = false, spare = false, O = { left: 0, top: 0 };
+  let cv = null, G, glass, sky, pane, type, film, FA, FB, on = false, ready = false, lost = false, raf = 0, last = 0, ver = 0, dirty = true, live = 0, k = 1, keepT = 0, based = false, stir, groups = [], turn = null, drawn = false, fade = 0, touched = 0, wetted = false, spare = false, O = { left: 0, top: 0 }, awake = 0, nap = 0, beat = 0, moving = true, skyT = 1, kept = null;
   const S = { w: opt.w || 0, b: 0, x: 0, going: false, t: 20, age: 9, beam: 1.2, swapped: false, sun: [...(opt.sun || SG.SUN[0])], to: [...(opt.sun || SG.SUN[0])], sunB: [0, 0], turn: -1, ink: [...SG.LEVEL.go], frac: 0, drip: 3, fog: 0, ice: 0, iceHold: 0, ring: { a: 0, v: 0, g: 0, half: .001, bub: [], next: .5 } };
   const f = { on: false, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0 }; let hold = null; const RN = SG.rnd(41);
   const springs = new WeakMap(), stateOf = el => { let s = springs.get(el); if (!s) springs.set(el, s = { s: 0, v: 0, to: 0, a: 0, av: 0 }); return s; };
   const now = () => performance.now();
+  // 有人碰、有東西要變：馬上醒。more：至少再醒著幾毫秒
+  const wake = (more = 0) => { awake = Math.max(awake, now() + more); if (nap) { clearTimeout(nap); nap = 0; raf = requestAnimationFrame(frame); } };
 
   /* ---------- 量：網頁排好的東西在哪 ---------- */
   const rectOf = (el, o) => { const r = el.getBoundingClientRect(); return { x: ((r.left + r.right) / 2 - o.left) / k, y: ((r.top + r.bottom) / 2 - o.top) / k, w: r.width / 2 / k, h: r.height / 2 / k }; };
@@ -76,28 +79,31 @@ SG.dress = (root, opt) => {
   /* ---------- 每一格 ---------- */
   // 那種天氣還沒準備好：先記著，趕工做完再換
   const can = w => glass.full && sky.has(w) && pane.has(w), SUNS = [[.20, .80], [0, 0], [.10, -.02]];
-  function setSky(w, sun) { if (S.turn >= 0 && w !== S.w) { S.later = [w, sun]; return; } if (S.turn < 0) S.later = null; if (on && ready && !S.going && w !== S.w && !can(w)) { S.later = [w, [...sun]]; return; } if (S.going ? w === S.b : w === S.w) { (S.going ? S.sunB : S.to).splice(0, 2, ...sun); return; } if (S.going) { S.w = S.b; S.sun = [...S.sunB]; S.going = false; S.x = 0; } if (!on || !ready) { S.w = w; S.sun = [...sun]; S.to = [...sun]; return; } S.b = w; S.sunB = [...sun]; S.x = 0; S.going = true; S.swapped = false; }
-  function tick(dt) {
-    S.t += dt; S.age += dt; G.time = S.t % 3600; G.dt = dt; S.beam = (S.beam + dt * .85) % TAU; if (dirty) measure(); if (live) { nudge(); if (now() > live) live = 0; }
-    if (S.turn >= 0) { if (turn.wait) { if (groups.every(g => g.done || g.layer > 0) || now() > turn.t0 + 900) begin(); } else { S.turn += dt / TURN; if (S.turn >= .5 && !S.wiped) wash(); else if (!S.wiped && S.w === 1) pane.brew(Math.floor((S.turn - .06) / .04)); if (S.turn >= 1) finish(); } }
+  function setSky(w, sun) { wake(); if (S.turn >= 0 && w !== S.w) { S.later = [w, sun]; return; } if (S.turn < 0) S.later = null; if (on && ready && !S.going && w !== S.w && !can(w)) { S.later = [w, [...sun]]; return; } if (S.going ? w === S.b : w === S.w) { (S.going ? S.sunB : S.to).splice(0, 2, ...sun); return; } if (S.going) { S.w = S.b; S.sun = [...S.sunB]; S.going = false; S.x = 0; } if (!on || !ready) { S.w = w; S.sun = [...sun]; S.to = [...sun]; return; } S.b = w; S.sunB = [...sun]; S.x = 0; S.going = true; S.swapped = false; }
+  // quick：睡著的時候中間插進來的一格，只有水珠在動，天空不用
+  function tick(dt, quick) {
+    const v0 = ver; let slid = false; S.t += dt; S.age += dt; G.time = S.t % 3600; G.dt = dt; S.beam = (S.beam + dt * .85) % TAU; if (dirty) measure(); if (live) { nudge(); if (now() > live) live = 0; }
+    if (S.turn >= 0) { if (turn.wait) { if (groups.every(g => g.done || g.layer > 0) || now() > turn.t0 + 900) begin(); } else { S.turn += dt / TURN; if (S.turn >= .5 && !S.wiped) wash(); else if (!S.wiped && S.w === 1) pane.brew((S.turn - .06) / .40); if (S.turn >= 1) finish(); } }
     const T = S.turn, tn = T >= 0 && !turn.wait, V = view();
     // 捲到哪、面板滑到哪：每一層自己的位置
-    const r0 = box.getBoundingClientRect(); for (const g of groups) if (!g.done) g.wait += dt; for (const g of V) { if (g.el.isConnected && !g.flat) { const r = g.el.getBoundingClientRect(); g.x = (r.left - r0.left) / k; g.y = (r.top - r0.top) / k; if (g.hostEl) { const h = g.hostEl.getBoundingClientRect(); g.clip = [(h.top - r0.top) / k + 5, (h.bottom - r0.top) / k - 5]; } } for (const o of [...g.slabs, ...g.plates, ...g.tops]) { const s = o.st, was = s.s + s.a; SG.spring(s, s.to, o.kind === undefined ? 1300 : 900, o.kind === undefined ? 72 : 60, dt); if (o.kind === 3) { for (let i = 0, n = SG.steps(dt), h = dt / n; i < n; i++) { s.av += (-s.a * 70 - s.av * 2.4) * h; s.a += s.av * h; } if (Math.abs(s.a) < 2e-4 && Math.abs(s.av) < 2e-3) s.a = s.av = 0; } if (s.s + s.a !== was) ver++; } if (!tn) for (const l of g.lines) if (l.word && l.word.step(dt)) ver++; }
-    if (S.going) { S.x += dt / (still.matches ? .5 : 1.1); if (S.x >= .5 && !S.swapped) { S.swapped = true; pane.clear(); if (S.b === 1) pane.wet(); } else if (!S.swapped && S.b === 1) pane.brew(Math.floor(S.x * 24)); if (S.x >= 1) { S.w = S.b; S.sun = [...S.sunB]; S.to = [...S.sunB]; S.x = 0; S.going = false; S.age = .5; } }
+    const r0 = box.getBoundingClientRect(); for (const g of groups) if (!g.done) g.wait += dt; for (const g of V) { if (g.el.isConnected && !g.flat) { const r = g.el.getBoundingClientRect(), x = (r.left - r0.left) / k, y = (r.top - r0.top) / k; if (x !== g.x || y !== g.y) { g.x = x; g.y = y; slid = true; } if (g.hostEl) { const h = g.hostEl.getBoundingClientRect(); g.clip = [(h.top - r0.top) / k + 5, (h.bottom - r0.top) / k - 5]; } } for (const o of [...g.slabs, ...g.plates, ...g.tops]) { const s = o.st, was = s.s + s.a; SG.spring(s, s.to, o.kind === undefined ? 1300 : 900, o.kind === undefined ? 72 : 60, dt); if (o.kind === 3) { for (let i = 0, n = SG.steps(dt), h = dt / n; i < n; i++) { s.av += (-s.a * 70 - s.av * 2.4) * h; s.a += s.av * h; } if (Math.abs(s.a) < 2e-4 && Math.abs(s.av) < 2e-3) s.a = s.av = 0; } if (s.s + s.a !== was) ver++; } if (!tn) for (const l of g.lines) if (l.word && l.word.step(dt)) ver++; }
+    if (S.going) { S.x += dt / (still.matches ? .5 : 1.1); if (S.x >= .5 && !S.swapped) { S.swapped = true; pane.clear(); if (S.b === 1) pane.wet(); } else if (!S.swapped && S.b === 1) pane.brew(S.x / .46); if (S.x >= 1) { S.w = S.b; S.sun = [...S.sunB]; S.to = [...S.sunB]; S.x = 0; S.going = false; S.age = .5; } }
     { const q = 1 - Math.exp(-dt * 7); S.sun = S.sun.map((v, i) => Math.abs(S.to[i] - v) < 1e-4 ? S.to[i] : v + (S.to[i] - v) * q); }
     const a = S.w, b = S.b, X = S.going ? ss(0, 1, S.x) : 0, nw = S.swapped && S.going ? b : a, melt = 1 - .94 * ss(.10, .40, S.sun[1]); S.X = X;
     S.fog = tn ? (a === 1 && T < .5 ? 1 - ss(.10, .40, T) : 0) : S.going ? (S.swapped ? 0 : a === 1 ? 1 - ss(0, .5, S.x) : 0) : a === 1 ? ss(.5, 3.6, S.age) : 0;
     S.ice = tn ? (a === 2 && T < .5 ? S.iceHold * (1 - ss(.08, .40, T)) : 0) : S.going ? (S.swapped ? 0 : a === 2 ? (1 - ss(0, .5, S.x)) * melt : 0) : a === 2 ? ss(.5, 5, S.age) * melt : 0; if (!tn) S.iceHold = S.ice;
     f.vx += ((f.x - f.px) / dt - f.vx) * .4; f.vy += ((f.y - f.py) / dt - f.vy) * .4; ring(dt, tn, T); if (tn) letters(dt, T); drip(dt, tn);
     pane.step(dt, { w: nw, fog: S.fog, ice: S.ice, sun: S.going && S.swapped ? S.sunB : S.sun, finger: { on: f.on && !S.going && !tn, x: f.x, y: f.y, px: f.px, py: f.py, vx: f.vx, vy: f.vy }, still: S.going || tn, spare });
-    sky.step(dt, { a, b, x: X, t: S.t, sunA: S.sun, sunB: S.sunB, moon: SG.MOON, beam: S.beam, stir: { tex: stir.t }, turn: S.going, busy: S.sun[1] !== S.to[1], spare, pan: veiled(V) }); f.px = f.x; f.py = f.y;
+    // 天空一秒 30 次就夠（換天氣、太陽在動的時候 60 次），畫面一秒幾格都一樣
+    skyT += dt; if (!quick && skyT > (sky.rest && !S.going && S.sun[1] === S.to[1] && S.sun[0] === S.to[0] ? .029 : .0125)) { sky.step(skyT, { a, b, x: X, t: S.t, sunA: S.sun, sunB: S.sunB, moon: SG.MOON, beam: S.beam, stir: { tex: stir.t }, turn: S.going, busy: S.sun[1] !== S.to[1], spare, pan: veiled(V), hand: now() - awake < 250, flood: tn }); skyT = 0; } f.px = f.x; f.py = f.y;
     // 雨滴和水珠不要停在字上
     if ((keepT -= dt) < 0) { keepT = .25; const L = []; for (const g of V) { for (const o of g.lines) { const y = o.y + g.y; if (y > -20 && y < G.H + 20) L.push([o.x0 + g.x, y - o.h * .8, o.x1 + g.x, y + o.h * .8]); } for (const o of g.slabs) L.push([o.x - o.w + g.x, o.y - o.h + g.y, o.x + o.w + g.x, o.y + o.h + g.y]); } pane.keep = L; }
+    moving = slid || ver !== v0 || Math.abs(S.ring.v) > .06 || S.ring.go > .0008;
   }
   // 圓環裡的水：甩得動、有氣泡；剩多少和顏色照 app 給的慢慢過去
   function ring(dt, tn, T) {
-    const R = S.ring, p = page(), g0 = p && p.ring; if (!g0) { R.half = .001; return; } const col = SG.LEVEL[g0.ink] || SG.LEVEL.go, e = 1 - Math.exp(-dt * (tn && T >= .5 ? 40 : 6)); S.ink = S.ink.map((v, i) => v + (col[i] - v) * e);
-    const want = clamp(PI * g0.frac, .001, PI - .02); R.half = tn ? (T < .5 ? mix(S.lvl, 0, ss(.12, .44, T)) : want * ss(.70, .985, T)) : still.matches ? want : R.half + (want - R.half) * (1 - Math.exp(-dt * 9)); R.half = clamp(R.half, .001, PI - .02);
+    const R = S.ring, p = page(), g0 = p && p.ring; if (!g0) { R.half = .001; R.go = 0; return; } const col = SG.LEVEL[g0.ink] || SG.LEVEL.go, e = 1 - Math.exp(-dt * (tn && T >= .5 ? 40 : 6)); S.ink = S.ink.map((v, i) => v + (col[i] - v) * e);
+    const want = clamp(PI * g0.frac, .001, PI - .02); R.half = tn ? (T < .5 ? mix(S.lvl, 0, ss(.12, .44, T)) : want * ss(.70, .985, T)) : still.matches ? want : R.half + (want - R.half) * (1 - Math.exp(-dt * 9)); R.half = clamp(R.half, .001, PI - .02); R.go = tn ? 1 : Math.abs(want - R.half) + Math.abs(col[0] - S.ink[0]) + Math.abs(col[1] - S.ink[1]);
     let g = 9.5 * Math.sin(Math.max(R.half, .25)) / Math.max(R.half, .25); const cx = g0.x + p.x, cy = g0.y + p.y; if (f.on && f.ring != null) { const a = Math.atan2(f.x - cx, f.y - cy); let d = a - f.ring; d = Math.atan2(Math.sin(d), Math.cos(d)); f.ring = a; R.v += (clamp(d / dt, -14, 14) * .9 - R.v) * (1 - Math.exp(-dt * 16)); g *= .5; }
     if (still.matches) { R.a = R.v = R.g = 0; R.bub = []; return; }
     for (let i = 0, n = SG.steps(dt), h = dt / n; i < n; i++) { R.v += (-g * 1.9 * Math.sin(R.a) - R.v * .75 + .035 * Math.sin(S.t * .8)) * h; R.v = clamp(R.v, -15, 15); R.a += R.v * h; } if (R.a > PI) R.a -= TAU; if (R.a < -PI) R.a += TAU; R.g += (clamp(R.v * .16, -.9, .9) - R.g) * (1 - Math.exp(-dt * 11));
@@ -133,24 +139,36 @@ SG.dress = (root, opt) => {
     const T = S.turn, tn = T >= 0 && !turn.wait, V = view(), L = []; for (const g of V) { const l = layerOf(g), h = l.into != null && L.find(o => o.layer === l.into); if (h) { for (const n of ['plates', 'tops', 'slabs', 'big', 'texts', 'rods', 'wires', 'type']) h[n === 'plates' ? 'tops' : n].push(...l[n]); } else L.push(l); }
     L.forEach((l, i) => { const F = l.type; l.type = o => { for (const d of F) d(o); }; l.wipe = i ? l.plates.filter(p => p.kind !== 5) : []; });
     const p = page(), rg = ringAt(p), hd = hard();
-    glass.draw({ key: tn ? null : [ver, G.H, ...V.map(g => g.x.toFixed(2) + ',' + g.y.toFixed(2) + (g.clip || ''))].join('|'), layers: L, ring: rg, hard: hd, grow: tn ? (T < .46 ? 1 : ss(.76, .92, T)) : 1, drops: pane }); glass.table(L);
-    const X = S.X || 0, late = S.going && X > .5, la = sky.light(S.w, S.sun, S.beam), lb = S.going ? sky.light(S.b, S.sunB, S.beam) : la, is = n => mix(+(S.w === n), +((S.going ? S.b : S.w) === n), X), amb = la.amb.map((v, i) => mix(v, lb.amb[i], X)), melted = tn ? (T < .5 ? 1 - ss(.02, .20, T) : ss(.70, .92, T)) : 1, night = is(1) * melted, dawn = is(2) * melted * (1 - ss(.1, .35, late ? S.sunB[1] : S.sun[1])); glass.apart(is(1) > 0 || tn ? pane : null); if (tn) film.draw(T, glass.F, G.dt);
+    glass.draw({ key: tn ? null : [ver, G.H, ...V.map(g => g.x.toFixed(2) + ',' + g.y.toFixed(2) + (g.clip || ''))].join('|'), layers: kept = L, ring: rg, hard: hd, grow: tn ? (T < .46 ? 1 : ss(.76, .92, T)) : 1, drops: pane }); glass.table(L); look(0, p, rg, hd, T, tn);
+  }
+  // 光、天空、液體都給玻璃，算出最後的畫面。part：只算哪幾塊（0 是照平常整張）
+  function look(part, p, rg, hd, T, tn, quick) {
+    const X = S.X || 0, late = S.going && X > .5, la = sky.light(S.w, S.sun, S.beam), lb = S.going ? sky.light(S.b, S.sunB, S.beam) : la, is = n => mix(+(S.w === n), +((S.going ? S.b : S.w) === n), X), amb = la.amb.map((v, i) => mix(v, lb.amb[i], X)), melted = tn ? (T < .5 ? 1 - ss(.02, .20, T) : ss(.70, .92, T)) : 1, night = is(1) * melted, dawn = is(2) * melted * (1 - ss(.1, .35, late ? S.sunB[1] : S.sun[1])); if (!part) glass.apart(is(1) > 0 || tn ? pane : null); if (tn) film.draw(T, glass.F, G.dt);
     if (sky.fresh || !based) { pane.base(sky.V); based = true; sky.fresh = false; }
     const R = S.ring, gl_ = Math.hypot(R.g, 1), dusk = is(0) * (1 - ss(.10, .24, amb[0] * .25 + amb[1] * .6 + amb[2] * .15));
-    glass.paint({ light: { at: late ? lb.at : la.at, c: la.c.map((v, i) => mix(v, lb.c[i], X)), amb }, sky, pane, cover: tn ? film.cover : null, water: tn ? 1 - ss(.86, .99, T) : 0, night, dawn, dusk, fog: S.fog, hard: hd, ink: S.ink, ring: rg, liquid: [R.a, R.half, is(1) * (tn ? T < .5 ? .20 : .16 + .84 * ss(.60, .90, T) : 1), 0], lean: [-R.g / gl_, 1 / gl_], bubbles: rg ? R.bub.map(b => { const l = rg[2] + b.u * rg[3]; return [rg[0] + Math.sin(b.a) * l, rg[1] + Math.cos(b.a) * l, b.r * Math.min(1, rg[3] / 11.5), 0]; }) : null });
+    glass.paint({ quick, light: { at: late ? lb.at : la.at, c: la.c.map((v, i) => mix(v, lb.c[i], X)), amb }, sky, pane, cover: tn ? film.cover : null, water: tn ? 1 - ss(.86, .99, T) : 0, night, dawn, dusk, fog: S.fog, hard: hd, ink: S.ink, ring: rg, liquid: [R.a, R.half, is(1) * (tn ? T < .5 ? .20 : .16 + .84 * ss(.60, .90, T) : 1), 0], lean: [-R.g / gl_, 1 / gl_], bubbles: rg ? R.bub.map(b => { const l = rg[2] + b.u * rg[3]; return [rg[0] + Math.sin(b.a) * l, rg[1] + Math.cos(b.a) * l, b.r * Math.min(1, rg[3] / 11.5), 0]; }) : null }, part);
+  }
+  // 睡著的時候畫一格。版面和字都跟上一格一樣，只看天空這次重畫了哪裡、哪幾顆水珠動了、圓環裡的氣泡
+  function doze(dt, big) {
+    tick(dt, !big); if (dirty || moving) { awake = now(); return render(); }
+    const p = page(), rg = ringAt(p), H = G.H, R = [], q = pane.moved(!glass.kept), grow = (o, m) => [o[0] - m, o[1] - m, o[2] + m, o[3] + m]; let all = !glass.kept;
+    if (q.length || all) glass.touch(all ? [0, 0, 390, H] : grow(q.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]), 1), { layers: kept, ring: rg, drops: pane, fd: S.w === 1 });
+    for (const o of q) R.push(grow(o, 9)); if (rg) for (const b of S.ring.bub) { const l = rg[2] + b.u * rg[3], x = rg[0] + Math.sin(b.a) * l, y = rg[1] + Math.cos(b.a) * l; R.push([x - 8, y - 8, x + 8, y + 8]); }
+    if (big) { const { v, e } = sky.did; if (v === 1 || e) all = true; else for (const [a, b, c, d] of v || []) R.push([a * 390, (1 - d) * H, c * 390, (1 - b) * H]); }
+    if (all || R.length) look(all ? 1 : R, p, rg, 1, -1, false, !big);
   }
 
   /* ---------- 手指 ---------- */
   const at = e => { const r = box.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; }, target = e => e.target.closest?.('[data-g]:not([data-g=plate]):not([data-g=line]):not([data-g=slot]),:is(button,a)[data-g=plate]');
   function down(e) {
-    touched = now(); if (!on || !e.target.closest || S.turn >= 0) return; const b = target(e), kind = b?.dataset.g, [x, y] = at(e); if (b && !b.disabled) { hold = stateOf(b); hold.to = 1; if (kind === 'tank' && !still.matches) hold.av += (x - rectOf(b, O).x > 0 ? 1 : -1) * 1.1; } if (b && kind !== 'frame' || e.target.closest('input,textarea,select,[data-raw]')) return;
+    touched = now(); wake(); if (!on || !e.target.closest || S.turn >= 0) return; const b = target(e), kind = b?.dataset.g, [x, y] = at(e); if (b && !b.disabled) { hold = stateOf(b); hold.to = 1; if (kind === 'tank' && !still.matches) hold.av += (x - rectOf(b, O).x > 0 ? 1 : -1) * 1.1; } if (b && kind !== 'frame' || e.target.closest('input,textarea,select,[data-raw]')) return;
     const p = groups.find(g => g.layer === 0), top = e.target.closest('[data-layer]'); if (p && p.done && (!top || top === p.el)) { const r = p.ring; if (r && Math.abs(Math.hypot(x - r.x - p.x, y - r.y - p.y) - r.R) < 24) { f.on = true; f.ring = Math.atan2(x - r.x - p.x, y - r.y - p.y); f.quiet = true; Object.assign(f, { x, y, px: x, py: y }); return; }
       for (const l of p.lines) if (l.word) { const [d, q] = l.word.at(x, y - p.y); if (d > -5) { f.J = [l.word, q, p]; l.word.press(q, x, y - p.y); return; } } }
     Object.assign(f, { on: true, ring: null, x, y, px: x, py: y, vx: 0, vy: 0 });
   }
-  const drag = e => { touched = now(); if (f.on) [f.x, f.y] = at(e); else if (f.J) { const [x, y] = at(e); f.J[0].press(f.J[1], x, y - f.J[2].y); } }, up = () => { touched = now(); f.on = false; f.ring = null; if (f.J) { f.J[0].free(); f.J = null; } if (hold) { hold.to = 0; hold = null; } };
+  const drag = e => { touched = now(); wake(); if (f.on) [f.x, f.y] = at(e); else if (f.J) { const [x, y] = at(e); f.J[0].press(f.J[1], x, y - f.J[2].y); } }, up = () => { touched = now(); wake(); f.on = false; f.ring = null; if (f.J) { f.J[0].free(); f.J = null; } if (hold) { hold.to = 0; hold = null; } };
   const mouse = fn => e => { if (e.pointerType !== 'touch') fn(e); }, touch = fn => e => fn({ target: e.target, clientX: e.touches[0]?.clientX, clientY: e.touches[0]?.clientY });
-  const EV = [['pointerdown', mouse(down)], ['pointermove', mouse(drag)], ['pointerup', mouse(up)], ['pointercancel', mouse(up)], ['touchstart', touch(down)], ['touchmove', touch(drag)], ['touchend', up], ['touchcancel', up], ['transitionend', () => live = Math.max(live, now() + 60)], ['animationend', () => dirty = true]];
+  const EV = [['pointerdown', mouse(down)], ['pointermove', mouse(drag)], ['pointerup', mouse(up)], ['pointercancel', mouse(up)], ['touchstart', touch(down)], ['touchmove', touch(drag)], ['touchend', up], ['touchcancel', up], ['transitionend', () => { live = Math.max(live, now() + 60); wake(); }], ['animationend', () => { dirty = true; wake(); }], ['scroll', () => wake()], ['transitionrun', () => wake(400)], ['animationstart', () => wake(400)], ['input', () => wake()], ['wheel', () => wake()]];
 
   /* ---------- 開、關 ---------- */
   function size() { const r = box.getBoundingClientRect(); if (!r.width || !r.height) return; const H = r.height * 390 / r.width; k = r.width / 390; const z = Math.min(2.2, Math.max(2, Math.min(devicePixelRatio || 1, 3) * k * .72)), w = Math.round(390 * z), h = Math.round(H * z); if (cv.width === w && cv.height === h) return; if (S.turn >= 0) finish(); cv.width = w; cv.height = h; G.K = z; G.H = H; glass.size(); G.free(FA); G.free(FB); FA = FB = null; if (spare) spare = false; film.resize?.(); pane.resize?.(); sky.resize?.(); based = false; dirty = true; }
@@ -174,7 +192,13 @@ SG.dress = (root, opt) => {
       for (const w of l ? [l[0]] : [(S.w + 1) % 3, (S.w + 2) % 3]) { if (w === S.w || can(w)) continue; if (G.pump(need(w), l ? 4 : 1, l ? 0 : 90)) return; const a = sky.prep(w, l ? l[1] : SUNS[w]); if (a === 1) return G.fence(); if (a !== 2 || !pane.prep(w)) return; } if (!l) spare = true;
     } catch (e) { fail(e); }
   }
-  function frame(t) { if (!on) return; raf = requestAnimationFrame(frame); if (on && !ready && !lost && !api.hold) { last = t; return prep(); } if (lost || !ready || api.hold || opt.covered?.()) { last = t; return; } const dt = clamp((t - last) / 1000, .001, .05); last = t; step(dt); }
+  const next = ms => { if (!on || raf || nap) return; if (ms > 8) nap = setTimeout(() => { nap = 0; raf = requestAnimationFrame(frame); }, ms); else raf = requestAnimationFrame(frame); };
+  // 可以睡了嗎：手離開一陣子、沒有東西在動、該準備的都準備好了
+  const quiet = () => !moving && now() - awake > NAP && !dirty && !live && S.turn < 0 && !S.going && !S.later && spare && sky.rest && !f.on && !f.J && !hold && !(warm.length && type.used() <= .45) && api.ready && groups.every(g => g.done) && api.naps !== false;
+  function frame(t) {
+    raf = 0; if (!on || document.hidden) return; if (!ready && !lost && !api.hold) { last = beat = t; prep(); return next(0); } if (lost || !ready || api.hold || opt.covered?.()) { last = beat = t; return next(lost || !ready || api.hold ? 0 : 100); }
+    if (quiet()) { const T = BEAT[S.w], big = t - beat > T - 5, run = pane.lively(T); if (!big && !(run && t - last > 11)) return next(run ? 0 : beat + T - 14 - t); const dt = clamp((t - last) / 1000, .001, .1); last = t; if (big) beat = t; doze(dt, big); return next(run ? 0 : beat + T - 14 - t); }
+    const dt = clamp((t - last) / 1000, .001, .05); last = beat = t; glass.kept = false; step(dt); next(0); }
   function step(dt) { tick(dt); const all = bake(6); render();
     // 玻璃先在網頁後面淡入，再把網頁的字和底色收起來
     if (all && !root.classList.contains('sg-on')) { if (!fade) { fade = now(); root.classList.add('sg-pre'); } else if (now() - fade > 480 || api.hold) { root.classList.add('sg-on'); root.classList.remove('sg-pre'); touched = now(); opt.changed?.(true); } }
@@ -185,23 +209,24 @@ SG.dress = (root, opt) => {
   let ro = null, mo = null;
   const api = {
     get ready() { return ready && root.classList.contains('sg-on'); }, get is() { return on; }, S, f, hold: false, get groups() { return groups; }, get turning() { return S.turn >= 0; }, get spare() { return spare; },
-    refresh() { dirty = true; }, live(ms) { live = Math.max(live, now() + ms); }, sky: setSky, warm(list) { warm = list; },
+    refresh() { dirty = true; wake(); }, live(ms) { live = Math.max(live, now() + ms); wake(); }, sky: setSky, warm(list) { warm = list; wake(); },
     // 換頁：現在畫面上的內容當「舊的一頁」，新內容的字做好就開始沖水。還沒準備好就回傳 false，直接換
-    turn(done) { if (!api.ready || still.matches || !FA) return false; if (S.turn >= 0) finish(true); if (S.going) { S.w = S.b; S.sun = [...S.sunB]; S.to = [...S.sunB]; S.going = false; S.x = 0; } const from = groups.filter(g => g.layer === 0).map(use); if (!from.length) return false; up(); turn = { from, done, wait: true, t0: now() }; S.turn = 0; dirty = true; return true; },
+    turn(done) { if (!api.ready || still.matches || !FA) return false; if (S.turn >= 0) finish(true); if (S.going) { S.w = S.b; S.sun = [...S.sunB]; S.to = [...S.sunB]; S.going = false; S.x = 0; } const from = groups.filter(g => g.layer === 0).map(use); if (!from.length) return false; up(); turn = { from, done, wait: true, t0: now() }; S.turn = 0; dirty = true; wake(); return true; },
     stop() { finish(true); },
     on() {
       if (on) return true; cv = document.createElement('canvas'); cv.className = 'sg-c'; cv.setAttribute('aria-hidden', 'true'); box.prepend(cv); G = SG.create(cv); if (!G) { cv.remove(); cv = null; return false; } on = true; lost = ready = based = drawn = wetted = spare = false; fade = 0; if (S.later) { S.w = S.later[0]; S.sun = [...S.later[1]]; S.to = [...S.sun]; S.later = null; } const mine = G;
       cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (mine === G && on) { api.off(); setTimeout(() => { if (opt.want?.() !== false) api.on(); }, 400); } });
       glass = SG.makeGlass(G); type = SG.makeType(G, glass.ink.many); sky = SG.makeSky(G); pane = SG.makePane(G); film = SG.makeFilm(G); stir = G.target(4, 4); size(); groups = []; dirty = true;
       for (const [n, h] of EV) document.addEventListener(n, h, { passive: true, capture: true }); addEventListener('blur', up);
-      ro = new ResizeObserver(() => { if (on) size(); dirty = true; }); ro.observe(box); mo = new MutationObserver(L => { if (L.some(m => m.target !== root && !(m.target.closest && m.target.closest('[data-raw]')))) dirty = true; }); mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'disabled', 'data-g', 'data-ink', 'data-level', 'data-bead', 'data-ring', 'data-tone'] });
-      last = now(); raf = requestAnimationFrame(frame); return true;
+      ro = new ResizeObserver(() => { if (on) size(); dirty = true; wake(); }); ro.observe(box); mo = new MutationObserver(L => { if (L.some(m => m.target !== root && !(m.target.closest && m.target.closest('[data-raw]')))) { dirty = true; wake(); } }); mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'disabled', 'data-g', 'data-ink', 'data-level', 'data-bead', 'data-ring', 'data-tone'] });
+      last = beat = now(); skyT = 1; moving = true; wake(); next(0); return true;
     },
     // 整個關掉：畫布拿走、顯示卡的東西全部還掉，剩下普通網頁
-    off() { if (!on) return; if (S.turn >= 0) finish(true); on = ready = false; S.going = false; cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); for (const [n, h] of EV) document.removeEventListener(n, h, { capture: true }); removeEventListener('blur', up); up(); root.classList.remove('sg-on', 'sg-pre'); SG.forget(); SG.rest(); groups = []; FA = FB = null; S.hang = null; const x = G.gl.getExtension('WEBGL_lose_context'); G = null; cv.remove(); cv = null; x?.loseContext(); },
-    dev: { get G() { return G; }, step, tick, render: () => render(), bake, glass: () => glass, pane: () => pane, type: () => type, view: () => view(), settle() { S.sun = [...S.to]; S.age = 9; based = false; sky.reset(); pane.reset(); }, seek(T) { S.turn = T; } }
+    off() { if (!on) return; if (S.turn >= 0) finish(true); on = ready = false; S.going = false; cancelAnimationFrame(raf); clearTimeout(nap); raf = nap = 0; kept = null; ro.disconnect(); mo.disconnect(); for (const [n, h] of EV) document.removeEventListener(n, h, { capture: true }); removeEventListener('blur', up); up(); root.classList.remove('sg-on', 'sg-pre'); SG.forget(); SG.rest(); groups = []; FA = FB = null; S.hang = null; const x = G.gl.getExtension('WEBGL_lose_context'); G = null; cv.remove(); cv = null; x?.loseContext(); },
+    dev: { get G() { return G; }, step, tick, render: () => render(), bake, glass: () => glass, pane: () => pane, sky: () => sky, quiet, type: () => type, view: () => view(), settle() { S.sun = [...S.to]; S.age = 9; based = false; sky.reset(); pane.reset(); }, seek(T) { S.turn = T; } }
   };
-  document.fonts?.ready.then(() => dirty = true); document.addEventListener('visibilitychange', () => last = now());
+  document.fonts?.ready.then(() => dirty = true); // 切到背景、螢幕關掉：整個停，一格都不排；回來再開始
+  document.addEventListener('visibilitychange', () => { last = beat = now(); if (document.hidden) { cancelAnimationFrame(raf); clearTimeout(nap); raf = nap = 0; } else if (on) { wake(); next(0); } });
   return api;
 };
 })();

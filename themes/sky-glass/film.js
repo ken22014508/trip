@@ -91,7 +91,7 @@ const PEEK = COM + `out vec4 o;void main(){vec4 q=texelFetch(uS,ivec2(gl_FragCoo
 
 SG.makeFilm = G => {
   const gl = G.gl, P = {}; for (const [k, s, v] of [['stat', STAT], ['hole', HOLE], ['vel', VEL], ['mov', MOV], ['wid', WID], ['hei', HEI], ['sur', SUR], ['out', OUT], ['cvr', CVR], ['drf', DRF, DRV], ['peek', PEEK]]) P[k] = G.program('水：' + k, s, v);
-  let nx, ny, S, A, Ho, Su, Hh, Wi, wx, wy, Pk, H0 = 0, n = 0, B = null, drops = null, seedF = 0, tab = null, laneT = null, laneA = null, holes = null;
+  let nx, ny, S, A, Ho, Su, Hh, Wi, wx, wy, Pk, H0 = 0, n = 0, B = null, drops = null, kd0 = TD, seedF = 0, tab = null, laneT = null, laneA = null, holes = null;
   const cover = G.target(98, 211, { ifmt: gl.RGBA8 });
   function alloc() { if (H0 === G.H) return; H0 = G.H; if (S) { [S.r, S.w, A, Ho, Su, Hh, Wi.r, Wi.w, Pk].forEach(G.free); } nx = Math.ceil((G.W - 2 * OX) / DX); ny = Math.ceil((G.H - OY + 44) / DX); S = G.pair(nx, ny); A = G.target(nx, ny); Ho = G.target(nx, ny); Su = G.target(nx, ny); Hh = G.target(nx, ny); wx = nx >> 1; wy = ny >> 1; Wi = G.pair(wx, wy); Pk = G.target(nx, ny, { ifmt: gl.RGBA8 }); }
 
@@ -116,19 +116,25 @@ SG.makeFilm = G => {
   const env = i => { const T = i / N, hq = mix(5.6, 15, ss(.50, .60, T)) + 5 * ss(.68, .8, T), po = ss(.52, .46, T), a = mix(17000, 6000, po), a1 = .3 * a, b = .75 * (a - a1) / hq, cv = mix(.52, .26, po) * DX / DT, cm = cv * cv, hc = (-a1 + Math.sqrt(a1 * a1 + 8 * b * cm)) / (4 * b);
     return { uN: [nx, ny], uD: [seedF, 3.9 * ss(.66, .76, T) * ss(.95, .84, T), hc, cv], uQ: [T, 0, tab[i], speed(T)], uP: [a, a1, b, 8 * ss(.50, .62, T)], uC: [mix(34, 5, ss(.48, .64, T)), ss(.52, .66, T), Math.max(0, tab[i] - far(.5)), 950 * ss(.57, .74, T) * ss(1.0, .86, T)] }; };
   function step() { const u = env(n); gl.disable(gl.BLEND); u.uS = { tex: S.r.t }; u.uA = { tex: A.t }; u.uHo = { tex: Ho.t }; u.uLa = { tex: laneT }; G.pass(P.vel, S.w, u); S.swap();
-    u.uQ[1] = Math.round(tab[n + 1] / DX) - Math.round(tab[n] / DX); u.uS = { tex: S.r.t }; G.pass(P.mov, S.w, u); S.swap(); n++; if (n === Math.round(TD * N)) count(); }
-  function reset() { n = Math.floor(T0 * N); drops = null; gl.disable(gl.BLEND); for (const s of [S.r, S.w]) { gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } }
+    u.uQ[1] = Math.round(tab[n + 1] / DX) - Math.round(tab[n] / DX); u.uS = { tex: S.r.t }; G.pass(P.mov, S.w, u); S.swap(); n++; if (n === Math.round((TD - .03) * N)) peek(); }
+  function reset() { n = Math.floor(T0 * N); drops = null; drop(); gl.disable(gl.BLEND); for (const s of [S.r, S.w]) { gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } }
   function run(T) { const m = Math.min(N, Math.floor(clamp(T) * N)); if (m < n) reset(); while (n < m) step(); }
   // 數水珠：把格子讀回來，每一格離邊多遠；從最深的地方開始放圓，拉長的就變成一串（水絲本來就會這樣勒斷）
-  function count() { G.pass(P.peek, Pk, { ...env(n), uS: { tex: S.r.t }, uA: { tex: A.t } }); const m = nx * ny, d = new Uint8Array(m * 4), e = new Float32Array(m), L = [], C = []; gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  // 一口氣讀回來會讓整格停住等顯示卡，再數完要好幾十毫秒。所以先請顯示卡在背後送過來，到了再一格數一點
+  let job = null; const drop = () => { if (job) { gl.deleteBuffer(job.b); gl.deleteSync(job.f); job = null; } };
+  function peek() { drop(); G.pass(P.peek, Pk, { ...env(n), uS: { tex: S.r.t }, uA: { tex: A.t } }); const b = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, nx * ny * 4, gl.STREAM_READ); gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); job = { b, f: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), g: null, k: 0 }; gl.flush(); }
+  // ms：這一格最多數幾毫秒；all：不等了，現在就要
+  function tally(ms, all) { if (!job) return; if (!job.g) { if (!all && !(job.k++ && gl.getSyncParameter(job.f, gl.SYNC_STATUS) === gl.SIGNALED)) return; const d = new Uint8Array(nx * ny * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, job.b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, d); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); job.g = count(d); if (!all) return; }
+    const t = performance.now(); let q; do q = job.g.next(); while (!q.done && (all || performance.now() - t < ms)); if (q.done) drop(); }
+  function* count(d) { const m = nx * ny, e = new Float32Array(m), L = [], C = [];
     for (let i = 0; i < m; i++) e[i] = d[i * 4] < 11 || d[i * 4 + 2] > 6 ? 0 : 99; const go = (i, x, y, s) => { if (!e[i]) return; let v = e[i]; if (x > 0) v = Math.min(v, e[i - s] + 1); if (y > 0) { v = Math.min(v, e[i - s * nx] + 1); if (x > 0) v = Math.min(v, e[i - s * nx - s] + 1.414); if (x < nx - 1) v = Math.min(v, e[i - s * nx + s] + 1.414); } e[i] = v; };
-    for (let i = 0; i < m; i++) go(i, i % nx, i / nx | 0, 1); for (let i = m - 1; i >= 0; i--) go(i, nx - 1 - i % nx, ny - 1 - (i / nx | 0), -1);
+    for (let i = 0; i < m; i++) { go(i, i % nx, i / nx | 0, 1); if (i % 9000 === 0) yield; } for (let i = m - 1; i >= 0; i--) { go(i, nx - 1 - i % nx, ny - 1 - (i / nx | 0), -1); if (i % 9000 === 0) yield; }
     // 一條水絲會勒成幾顆，兩顆的距離大約是它半寬的五倍；水平均分給最近的那一顆
-    const lab = new Int32Array(m), nb = [1, -1, nx, -nx]; let nl = 0; for (let i = 0; i < m; i++) { if (!e[i] || lab[i]) continue; lab[i] = ++nl; const q = [i]; while (q.length) { const j = q.pop(); for (const k of nb) if (e[j + k] && !lab[j + k]) { lab[j + k] = nl; q.push(j + k); } } }
-    for (let i = 0; i < m; i++) if (e[i] > .9) C.push(i); C.sort((a, b) => e[b] - e[a] || a - b); const own = new Int32Array(m); let Q = [];
-    for (const i of C) { const x = i % nx, y = i / nx | 0, r = e[i]; if (L.length >= 90) break; if (L.some(a => a.lab === lab[i] && Math.hypot(a.i - x, a.j - y) < 2.3 * (a.e + r))) continue; L.push({ i: x, j: y, e: r, lab: lab[i], c: 0, X: 0, Y: 0 }); own[i] = L.length; Q.push(i); }
-    while (Q.length) { const N = []; for (const j of Q) { const a = L[own[j] - 1]; a.c++; a.X += j % nx; a.Y += j / nx | 0; for (const k of nb) if (e[j + k] && !own[j + k]) { own[j + k] = own[j]; N.push(j + k); } } Q = N; }
-    drops = L.map(a => ({ x: OX + (a.X / a.c + .5) * DX, y: OY + (a.Y / a.c + .5) * DX, r: Math.min(Math.sqrt(a.c / Math.PI), a.e * 1.75) * DX })).filter(a => a.r > 2.4 && a.x > -8 && a.x < G.W + 8 && a.y > 0 && a.y < G.H + 6).sort((a, b) => b.r - a.r).slice(0, 44); }
+    const lab = new Int32Array(m), nb = [1, -1, nx, -nx]; let nl = 0; for (let i = 0; i < m; i++) { if (!e[i] || lab[i]) continue; lab[i] = ++nl; const q = [i]; while (q.length) { const j = q.pop(); for (const k of nb) if (e[j + k] && !lab[j + k]) { lab[j + k] = nl; q.push(j + k); } } if (nl % 40 === 0) yield; }
+    for (let i = 0; i < m; i++) if (e[i] > .9) C.push(i); yield; C.sort((a, b) => e[b] - e[a] || a - b); yield; let z = 0; const own = new Int32Array(m); let Q = [];
+    for (const i of C) { const x = i % nx, y = i / nx | 0, r = e[i]; if (L.length >= 90) break; if (++z % 1500 === 0) yield; if (L.some(a => a.lab === lab[i] && Math.hypot(a.i - x, a.j - y) < 2.3 * (a.e + r))) continue; L.push({ i: x, j: y, e: r, lab: lab[i], c: 0, X: 0, Y: 0, V: 0 }); own[i] = L.length; Q.push(i); }
+    while (Q.length) { const N = []; for (const j of Q) { const a = L[own[j] - 1]; a.c++; a.X += j % nx; a.Y += j / nx | 0; a.V += d[j * 4 + 1]; for (const k of nb) if (e[j + k] && !own[j + k]) { own[j + k] = own[j]; N.push(j + k); } } Q = N; yield; }
+    drops = L.map(a => ({ x: OX + (a.X / a.c + .5) * DX, y: OY + (a.Y / a.c + .5) * DX, vy: a.V / a.c / 255 * 400, r: Math.min(Math.sqrt(a.c / Math.PI), a.e * 1.75) * DX })).filter(a => a.r > 2.9 && a.x > -8 && a.x < G.W + 8 && a.y > 0 && a.y < G.H + 6).sort((a, b) => b.r - a.r).slice(0, 44); }
 
   const film = {
     cover,
@@ -136,14 +142,17 @@ SG.makeFilm = G => {
       const v = new Float32Array(40 * 4); holes.forEach((h, i) => v.set([h[0], h[1], h[2], h[3]], i * 4)); G.pass(P.hole, Ho, { ...u, uHn: [holes.length, 0, 0, 0], uH: { v4: v } }); reset(); },
     front(x, T) { if (!B || T <= T0) return -99; let y = 0; for (let k = 0; k < 3; k++) y = OY + 8 + mix(laneAt(x - wig(y)), 1, ss(.42, .52, T)) * far(T); return y; },
     ink: T => ss(.955, .995, T),
-    draw(T, F) { if (!B) return; run(T); const u = env(Math.min(n, N)), f = far(T), q = { ...u, uS: { tex: S.r.t }, uA: { tex: A.t }, uHo: { tex: Ho.t }, uLa: { tex: laneT } };
+    draw(T, F) { if (!B) return; run(T); if (job) { /* 數好的那一刻才開始換成水珠；太晚就不等了 */ tally(3.5, T > .965); kd0 = Math.max(TD, T); if (drops) for (const d of drops) d.y += d.vy * (kd0 - TD + .03) * SEC; /* 數的這段時間水還在往下走，補上去 */ } const u = env(Math.min(n, N)), f = far(T), q = { ...u, uS: { tex: S.r.t }, uA: { tex: A.t }, uHo: { tex: Ho.t }, uLa: { tex: laneT } };
       gl.disable(gl.BLEND); if (T <= T0) { gl.bindFramebuffer(gl.FRAMEBUFFER, cover.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return; }
       G.pass(P.wid, Wi.w, { ...q, uW: [1, 0, wx, wy] }); Wi.swap(); G.pass(P.wid, Wi.w, { ...q, uS: { tex: Wi.r.t }, uW: [0, 1, wx, wy] }); Wi.swap();
       G.pass(P.hei, Hh, { ...q, uWi: { tex: Wi.r.t }, uW: [1 - ss(.48, .61, T), f * .92, f * 1.1, f * 1.3], uW2: [mix(1.5, .5, ss(.5, .7, T)), mix(.8, .22, ss(.46, .6, T)), .8 * ss(.48, .60, T) * (1 - ss(.63, .76, T)), 0] }); G.pass(P.sur, Su, { ...q, uS: { tex: Hh.t } }); q.uS = { tex: Su.t }; G.pass(P.cvr, cover, q);
-      const kd = drops ? ss(TD, .975, T) : 0; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); G.pass(P.out, F, { ...q, uTo: { tex: B.to.t }, uK2: [ss(.70, .82, T), ss(.63, .73, T) * mix(8, 1, ss(.69, .82, T)) * (1 - film.ink(T)), kd, 0] });
+      const kd = drops ? ss(kd0, Math.max(.975, kd0 + .03), T) : 0; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      // 前半段水還沒沖到的地方是空的，不用算（最快的那幾條是 1.36 倍，前面甩出去的還要再多留）
+      const low = T < .5 ? OY + 150 + f * 1.6 : G.H; if (low < G.H) { gl.enable(gl.SCISSOR_TEST); const y = Math.floor((1 - Math.max(0, low) / G.H) * F.h); gl.scissor(0, y, F.w, F.h - y); }
+      G.pass(P.out, F, { ...q, uTo: { tex: B.to.t }, uK2: [ss(.70, .82, T), ss(.63, .73, T) * mix(8, 1, ss(.69, .82, T)) * (1 - film.ink(T)), kd, 0] }); gl.disable(gl.SCISSOR_TEST);
       if (kd > 0 && drops.length) { const v = new Float32Array(64 * 4); drops.forEach((d, i) => v.set([d.x, d.y, d.r, 0], i * 4)); G.use(P.drf, F, { uL: { v4: v }, uA2: kd }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, drops.length); }
       gl.disable(gl.BLEND); },
-    left() { if (B && !drops) run(1); return (drops || []).map(d => ({ ...d })); },
+    left() { if (B && !drops) { run(1); tally(0, true); } return (drops || []).map(d => ({ ...d })); },
     get dbg() { return { n, nx, ny, S, A, Ho, Su, drops, holes, P }; },
   };
   return film;

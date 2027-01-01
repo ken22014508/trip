@@ -468,19 +468,19 @@ SG.makeSky = G => {
       const L = lightOf(w, sun); return { at: [...sun], c: L.sh, amb: L.am };
     },
     step(dt, s) {
-      for (const [w, sun] of [[s.a, s.sunA], ...(s.x > 0 ? [[s.b, s.sunB]] : [])]) if (!fin.core || !fin[w]) { sync = true; while (prep(w, sun) !== 2); sync = false; } size(); S.rn = S.rn || rnd(9); dt = Math.min(dt, .05); S.time += dt; S.wind = .012 * Math.sin(S.time * .013); S.tick++;
+      for (const [w, sun] of [[s.a, s.sunA], ...(s.x > 0 ? [[s.b, s.sunB]] : [])]) if (!fin.core || !fin[w]) { sync = true; while (prep(w, sun) !== 2); sync = false; } size(); S.rn = S.rn || rnd(9); dt = Math.min(dt, .1); S.time += dt; S.wind = .012 * Math.sin(S.time * .013); S.tick++;
       // 換過去以後，舊的那片天空完全被蓋住，不用再算
       const list = s.x >= 1 && s.b !== s.a ? [[s.b, s.sunB, 1]] : [[s.a, s.sunA, 1]]; if (s.x > 0 && s.x < 1 && s.b !== s.a) list.push([s.b, s.sunB, s.x]); const many = list.length > 1, turn = s.x > 0 || !!s.turn, n = S.tick;
-      // 沒人碰、太陽沒在動的時候輪流算，眼睛看不出來，省一大半：雲動得很慢，三格補一次；放晴時地平線以上沒有東西在動，每格只重畫海，磨砂板子後面那塊本來就是糊的，兩格一次；下雨和清晨整片背景兩格一次
-      const c0 = Z.sc[list[0][0]], w0 = list[0][0], moved = !c0.key || Math.hypot(list[0][1][0] - c0.key[0], list[0][1][1] - c0.key[1]) > 1e-4, rest = !turn && !s.busy && !hard && !moved && !c0.hot && c0.nv >= 160 && c0.ne >= 16 && api.lazy !== false, odd = n & 1, HZ = .30 + 2 / G.H, on = { v: 1, e: 1, r: 1 };
-      if (rest) { on.r = n % 6 === 5; if (w0) { S.dt = mix(S.dt || dt, dt, .05); on.v = (!odd || w0 === 1 && S.dt > .024) && 1; /* 手機只有 30 張的時候，燈塔的光要每格畫才不會一頓一頓 */ on.e = odd && 1; } else { const q = s.pan, [x0, y0, x1, y1] = q ? [q[0] / G.W, 1 - q[3] / G.H, q[2] / G.W, 1 - q[1] / G.H] : [0, 0, 0, 0]; on.v = n % 6 === 4 ? 1 : odd && q ? [[0, y1, 1, HZ], [0, 0, 1, y0], [0, y0, x0, y1], [x1, y0, 1, y1]] : [[0, 0, 1, HZ]]; on.e = n % 12 === 1 ? 1 : n % 4 === 1 && [[0, 0, 1, .36]]; } }
-      water(list.some(l => l[0] === 0), !rest || odd); if (on.v && list.some(l => l[0] === 1)) { G.use(P.lit, Z.st, { uM: [2, 0, 0, 1] }); clear(0, 0, 0, 0); lamps(Z.st, 2, 0); }
+      // 太陽沒在動、沒在換天氣的時候（api.rest），dress.js 一秒只叫 30 次，不管畫面一秒幾格。再輪流算：放晴時地平線以上只有很慢的雲，每次只重畫海，磨砂板子後面那塊本來就是糊的，兩次一次；天空四次一次。下雨和清晨整片背景每次都畫
+      const c0 = Z.sc[list[0][0]], w0 = list[0][0], moved = !c0.key || Math.hypot(list[0][1][0] - c0.key[0], list[0][1][1] - c0.key[1]) > 1e-4, rest = !turn && !s.busy && !hard && !moved && !c0.hot && c0.nv >= 160 && c0.ne >= 16 && api.lazy !== false, even = !(n & 1), HZ = .30 + 2 / G.H, on = { v: 1, e: 1, r: 1 };
+      api.rest = rest; if (rest) { on.r = n % 3 === 2; on.e = even ? 1 : 0; if (!w0) { const q = s.pan, [x0, y0, x1, y1] = q ? [q[0] / G.W, 1 - q[3] / G.H, q[2] / G.W, 1 - q[1] / G.H] : [0, 0, 0, 0]; on.v = n % 4 === 0 ? 1 : !even && q ? [[0, y1, 1, HZ], [0, 0, 1, y0], [0, y0, x0, y1], [x1, y0, 1, y1]] : [[0, 0, 1, HZ]]; on.e = n % 6 === 0 ? 1 : even && [[0, 0, 1, .36]]; } } api.did = on;
+      water(list.some(l => l[0] === 0), true); if (on.v && list.some(l => l[0] === 1)) { G.use(P.lit, Z.st, { uM: [2, 0, 0, 1] }); clear(0, 0, 0, 0); lamps(Z.st, 2, 0); }
       for (const [w, sun, x] of list) {
         const c = Z.sc[w], L = lightOf(w, sun), mv = c.key ? Math.hypot(sun[0] - c.key[0], sun[1] - c.key[1]) : 1; if (mv > 1e-4) { if (c.key) c.hot = 24; c.key = [...sun]; if (w !== 1) air(c, sun, L); } else if (c.hot) c.hot--;
         if (hard) { c.nv = c.ne = 0; c.hot = 0; march(w, true, 16 * 10, L); march(w, false, 16 * 6, L); }
         else if (c.nv < 16 || c.ne < 16) { march(w, true, Math.max(0, 16 - c.nv), L); march(w, false, Math.max(0, 16 - c.ne), L); }
         else if (many && w === s.a) { /* 被水蓋住、正在換掉的那片：雲不用再補 */ }
-        else if (rest) { if (n % 24 === 3) march(w, false, 1, L); else third(w, L); }
+        else if (rest) { /* 手在動的時候雲補一半，換頁的水蓋著的那三秒不用補 */ if (s.flood) { } else if (n % 12 === 3) march(w, false, 1, L); else for (let i = s.hand ? 1 : 2; i--;) third(w, L); }
         else if (w === 1) { if (!many || n & 1) march(w, true, 1, L); if (n % 3 === 0) march(w, false, 1, L); }
         else if (c.hot) { march(w, true, turn ? 2 : 4, L); if (n & 1 || !turn) march(w, false, 1, L); }
         else { march(w, true, c.nv < 48 ? 2 : 1, L); if (n & 1) march(w, false, 1, L); }
@@ -488,7 +488,7 @@ SG.makeSky = G => {
       }
       // 沒在換的時候，把另外兩種天氣一點一點先算好，換過去才不會卡一下
       if (s.spare && !many && Z.sc[s.a].nv > 160 && !Z.sc[s.a].hot) for (const w of [(s.a + 1) % 3, (s.a + 2) % 3]) { if (!api.has(w)) continue; const c = Z.sc[w], sun = w === s.b && s.sunB ? s.sunB : [[.20, .80], [0, 0], [.10, -.02]][w]; if (c.nv >= 96) continue; if (!(n & 1)) break; const L = lightOf(w, sun); if (!c.key) { c.key = [...sun]; if (w !== 1) air(c, sun, L); } march(w, n & 2, 1, L); if (c.nv < 16) march(w, true, 1, L); break; }
-      hard = false; if (!rest || !odd || w0 && on.v) { G.mips(Z.v); api.fresh = true; } if (!rest || n % 4 === 1) G.mips(Z.e);
+      hard = false; G.mips(Z.v); api.fresh = true; if (!rest || even) G.mips(Z.e);
     },
     LAMP
   };
